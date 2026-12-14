@@ -21,7 +21,9 @@
  *
  ****************************************************************************/
 #include "config.h"
+#include <stdio.h>
 #include "system.h"
+#include "file.h"
 #include "kernel.h"
 #include "panic.h"
 #include "string-extra.h"
@@ -86,12 +88,12 @@
  * about 40 KiB (~230 ms at 44.1 kHz stereo) can wait for the encoder:
  * WavPack takes 5000-sample (20 KB) blocks, and with 8 chunks it overflowed
  * once per file. */
-#define PCM_NUM_CHUNKS         12
+#define PCM_NUM_CHUNKS          8
 /* Smallest encoded-data buffer recording starts with (upstream: 64 KiB of
  * a multi-MB audio buffer). Here the whole recording allocation is the free
- * heap, ~120 KiB at best and ~40 KiB less with a theme like cabbiev2; the
- * PCM ring above already absorbs ~230 ms of SD write latency. */
-#define ENC_BUFFER_MIN     (32*1024)
+ * heap, ~120 KiB at best and ~40 KiB less with a theme like cabbiev2; keeping
+ * minimums compact (~29 KiB) lets recording coexist with resident voice UI. */
+#define ENC_BUFFER_MIN     (16*1024)
 #define PCM_CHUNK_SAMP       1024
 #define PCM_BOOST_SECONDS       1/8
 #define PANIC_SECONDS           1/8
@@ -862,6 +864,20 @@ static bool stream_flush_buf(void)
     return false;
 }
 
+#ifdef PCMREC_LOWMEM
+static void rec_diag_log(const char *msg)
+{
+    if (!msg || !*msg)
+        return;
+    int fd = open("/.rockbox/rec_diag.txt",
+                  O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) {
+        write(fd, msg, strlen(msg));
+        close(fd);
+    }
+}
+#endif
+
 /* Close the output file */
 static void close_rec_file(void)
 {
@@ -871,7 +887,16 @@ static void close_rec_file(void)
     bool ok = stream_flush_buf();
 
     if (close(rec_fd) != 0 || !ok)
+    {
         raise_error_status(PCMREC_E_IO);
+#ifdef PCMREC_LOWMEM
+        {
+            char diag[64];
+            snprintf(diag, sizeof(diag), "close_fail ok=%d\n", ok ? 1 : 0);
+            rec_diag_log(diag);
+        }
+#endif
+    }
 
     rec_fd = -1;
 }
@@ -893,6 +918,14 @@ static bool open_rec_file(bool create)
     if (rec_fd < 0)
     {
         raise_error_status(PCMREC_E_IO);
+#ifdef PCMREC_LOWMEM
+        {
+            char diag[160];
+            snprintf(diag, sizeof(diag), "open_fail create=%d path=%s\n",
+                     create ? 1 : 0, fname_buf->path);
+            rec_diag_log(diag);
+        }
+#endif
         return false;
     }
 
@@ -968,6 +1001,12 @@ unsigned int pcm_rec_status(void)
 uint32_t pcm_rec_get_warnings(void)
 {
     return warnings;
+}
+
+/* Return errors that have occured since recording started */
+uint32_t pcm_rec_get_errors(void)
+{
+    return errors;
 }
 
 #ifdef HAVE_SPDIF_IN
@@ -1118,7 +1157,16 @@ static bool flush_stream_data(struct enc_chunk_data *data)
             fname_buf->hdr.aux0 = data->hdr.aux0;
 
             if (enc_cb(ENC_CB_STREAM, fname_buf) < 0)
+            {
                 raise_error_status(PCMREC_E_ENCODER_STREAM);
+#ifdef PCMREC_LOWMEM
+                {
+                    char diag[64];
+                    snprintf(diag, sizeof(diag), "stream_start_fail fd=%d\n", rec_fd);
+                    rec_diag_log(diag);
+                }
+#endif
+            }
         }
 
         fname_buf->hdr.zero = 0;
@@ -1133,6 +1181,13 @@ static bool flush_stream_data(struct enc_chunk_data *data)
     if (enc_cb(ENC_CB_STREAM, data) < 0)
     {
         raise_error_status(PCMREC_E_ENCODER_STREAM);
+#ifdef PCMREC_LOWMEM
+        {
+            char diag[64];
+            snprintf(diag, sizeof(diag), "stream_data_fail fd=%d\n", rec_fd);
+            rec_diag_log(diag);
+        }
+#endif
         return false;
     }
 
@@ -1148,6 +1203,13 @@ static bool flush_stream_end(union enc_chunk_hdr *hdr)
     if (enc_cb(ENC_CB_STREAM, hdr) < 0)
     {
         raise_error_status(PCMREC_E_ENCODER_STREAM);
+#ifdef PCMREC_LOWMEM
+        {
+            char diag[64];
+            snprintf(diag, sizeof(diag), "stream_end_fail fd=%d\n", rec_fd);
+            rec_diag_log(diag);
+        }
+#endif
         return false;
     }
 
@@ -1463,6 +1525,11 @@ static void on_init_recording(void)
 {
     send_event(RECORDING_EVENT_START, NULL);
     /* FIXME: This buffer should play nicer and be shrinkable/movable */
+    talk_force_shutup();
+    pcmrec_handle = 0;
+#ifdef PCMREC_LOWMEM
+    size_t avail = core_available();
+#endif
     talk_buffer_set_policy(TALK_BUFFER_LOOSE);
     pcmrec_handle = core_alloc_maximum(&rec_buffer_size, &buflib_ops_locked);
 #ifdef PCMREC_LOWMEM
@@ -1472,6 +1539,22 @@ static void on_init_recording(void)
     if (pcmrec_handle > 0 &&
         rec_buffer_size < REC_BUFFER_MIN + CACHEALIGN_UP(1))
         pcmrec_handle = core_free(pcmrec_handle);
+    {
+        char diag[128];
+        int n = snprintf(diag, sizeof(diag),
+                         "init avail=%lu rec_buf=%lu min=%lu handle=%d\n",
+                         (unsigned long)avail,
+                         (unsigned long)rec_buffer_size,
+                         (unsigned long)REC_BUFFER_MIN,
+                         pcmrec_handle);
+        int fd = open("/.rockbox/rec_diag.txt",
+                      O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        if (fd >= 0) {
+            if (n > 0)
+                write(fd, diag, n < (int)sizeof(diag) ? n : (int)sizeof(diag));
+            close(fd);
+        }
+    }
     if (pcmrec_handle <= 0)
     {
         pcmrec_handle = 0;
@@ -1636,6 +1719,16 @@ static void on_recording_options(struct audio_recording_options *options)
         logf("set rec opt: enc load failed");
         raise_error_status(PCMREC_E_LOAD_ENCODER);
     }
+#ifdef PCMREC_LOWMEM
+    {
+        char diag[128];
+        snprintf(diag, sizeof(diag),
+                 "opts afmt=%d src=%d loaded=%d enc_cb=%d err=0x%lx\n",
+                 afmt, rec_source, codec_loaded(), enc_cb ? 1 : 0,
+                 (unsigned long)rec_errors);
+        rec_diag_log(diag);
+    }
+#endif
 }
 
 /* Q_AUDIO_RECORD - start recording (not gapless)
@@ -1645,18 +1738,37 @@ static void on_record(const char *filename)
     if (rec_errors)
     {
         logf("on_record: errors not cleared");
+#ifdef PCMREC_LOWMEM
+        {
+            char diag[96];
+            snprintf(diag, sizeof(diag), "on_record_skip err=0x%lx loaded=%d\n",
+                     (unsigned long)rec_errors, codec_loaded());
+            rec_diag_log(diag);
+        }
+#endif
         return;
     }
 
     if (!filename)
     {
         logf("on_record: No filename");
+#ifdef PCMREC_LOWMEM
+        rec_diag_log("on_record_skip no_filename\n");
+#endif
         return;
     }
 
     if (codec_loaded() == AFMT_UNKNOWN)
     {
         logf("on_record: Recording options not set");
+#ifdef PCMREC_LOWMEM
+        {
+            char diag[96];
+            snprintf(diag, sizeof(diag), "on_record_skip not_loaded err=0x%lx\n",
+                     (unsigned long)rec_errors);
+            rec_diag_log(diag);
+        }
+#endif
         return;
     }
 

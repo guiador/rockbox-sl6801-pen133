@@ -29,11 +29,21 @@
 #include "dsp_core.h"
 #include "pcm.h"
 #include "pcm_mixer.h"
+#ifdef HAVE_GENNY_TTS
+#include "genny_tts.h"
+#else
 #include "codecs/libspeex/speex/speex.h"
+#endif
 #include "settings.h"
 
 /* Default number of PCM frames to queue - adjust as necessary per-target */
+#ifndef VOICE_FRAMES
+#ifdef HAVE_GENNY_TTS
+#define VOICE_FRAMES 6
+#else
 #define VOICE_FRAMES 4
+#endif
+#endif
 
 /* Define any of these as "1" and uncomment the LOGF_ENABLE line to log
    regular and/or timeout messages */
@@ -67,8 +77,13 @@
  * (http://www.speex.org/docs/manual/speex-manual/node10.html)
  * for wideband mode this results in 320 samples of decoded PCM.
  */
+#ifdef HAVE_GENNY_TTS
+#define VOICE_FRAME_COUNT   128   /* 2 * 64 Genny blocks = 11.6 ms */
+#define VOICE_SAMPLE_RATE 11025   /* Exact 1:4 ratio to 44.1 kHz DAC */
+#else
 #define VOICE_FRAME_COUNT   320 /* Samples / frame */
 #define VOICE_SAMPLE_RATE 16000 /* Sample rate in HZ */
+#endif
 #define VOICE_SAMPLE_DEPTH   16 /* Sample depth in bits */
 /* The max. wideband bitrate is 42.4 kbps
  * (http://www.speex.org/docs/manual/speex-manual/node11.html). For 20ms
@@ -77,7 +92,9 @@
 
 /* Voice thread variables */
 static unsigned int voice_thread_id = 0;
-#if defined(CPU_MIPS)
+#ifdef HAVE_GENNY_TTS
+#define VOICE_STACK_EXTRA   0x600
+#elif defined(CPU_MIPS)
 /* MIPS is stack-hungry */
 #define VOICE_STACK_EXTRA   0x500
 #elif defined(CPU_COLDFIRE)
@@ -120,6 +137,10 @@ enum voice_thread_messages
     Q_VOICE_PLAY = 0, /* Play a clip */
     Q_VOICE_STOP,     /* Stop current clip */
     Q_VOICE_KILL,     /* Kill voice thread till restart*/
+#ifdef HAVE_GENNY_TTS
+    Q_VOICE_PLAY_TTS,
+    Q_VOICE_PLAY_TONE,
+#endif
 };
 
 /* Structure to store clip data callback info */
@@ -133,13 +154,32 @@ struct voice_info
     size_t size;
 };
 
+#ifdef HAVE_GENNY_TTS
+struct voice_tts_req
+{
+    const char *text;
+    voice_tts_next_cb_t get_next;
+};
+
+struct voice_tone_req
+{
+    uint16_t f1;
+    uint16_t dur_ms;
+    uint16_t f2;
+};
+#endif
+
 /* Private thread data for its current state that must be passed to its
  * internal functions */
 struct voice_thread_data
 {
     struct queue_event ev;  /* Last queue event pulled from queue */
+#ifdef HAVE_GENNY_TTS
+    voice_tts_next_cb_t tts_get_next;
+#else
     void *st;               /* Decoder instance */
     SpeexBits bits;         /* Bit cursor */
+#endif
     struct dsp_config *dsp; /* DSP used for voice output */
     struct voice_info vi;   /* Copy of clip data */
     int lookahead;          /* Number of samples to drop at start of clip */
@@ -157,7 +197,11 @@ static enum voice_state voice_buffer_insert(struct voice_thread_data *td);
 static struct voice_buf
 {
     /* Buffer for decoded samples */
+#ifdef HAVE_GENNY_TTS
+    int16_t spx_outbuf[VOICE_FRAME_COUNT];
+#else
     spx_int16_t spx_outbuf[VOICE_FRAME_COUNT];
+#endif
     /* Queue frame indexes */
     unsigned int volatile frame_in;
     unsigned int volatile frame_out;
@@ -300,6 +344,33 @@ void voice_play_data(const void *start, size_t size,
     }
 }
 
+#ifdef HAVE_GENNY_TTS
+void voice_play_tts(const char *utf8, voice_tts_next_cb_t get_next)
+{
+    if (voice_thread_id && utf8 && *utf8)
+    {
+        struct voice_tts_req req = {
+            .text = utf8,
+            .get_next = get_next,
+        };
+        queue_send(&voice_queue, Q_VOICE_PLAY_TTS, (intptr_t)&req);
+    }
+}
+
+void voice_play_tone(uint16_t freq1_hz, uint16_t dur_ms, uint16_t freq2_hz)
+{
+    if (voice_thread_id)
+    {
+        struct voice_tone_req req = {
+            .f1 = freq1_hz,
+            .dur_ms = dur_ms,
+            .f2 = freq2_hz,
+        };
+        queue_send(&voice_queue, Q_VOICE_PLAY_TONE, (intptr_t)&req);
+    }
+}
+#endif
+
 /* Stop current voice clip from playing */
 void voice_play_stop(void)
 {
@@ -327,6 +398,18 @@ void voice_wait(void)
 
     while (voice_playing)
         sleep(1);
+}
+
+bool voice_wait_tmo(long ticks)
+{
+    long end = current_tick + ticks;
+    while (voice_playing)
+    {
+        if (TIME_AFTER(current_tick, end))
+            return false;
+        sleep(1);
+    }
+    return true;
 }
 
 void voice_set_mixer_level(int percent)
@@ -360,6 +443,53 @@ static enum voice_state voice_message(struct voice_thread_data *td)
 
     switch (td->ev.id)
     {
+#ifdef HAVE_GENNY_TTS
+    case Q_VOICE_PLAY_TTS:
+    {
+        struct voice_tts_req req = *(struct voice_tts_req *)td->ev.data;
+        trigger_cpu_boost();
+        if (quiet_counter != 0)
+        {
+            voice_stop_playback();
+            dsp_configure(td->dsp, DSP_FLUSH, 0);
+        }
+        if (quiet_counter <= 0)
+        {
+            voice_playing = true;
+            dsp_configure(td->dsp, DSP_SET_OUT_FREQUENCY, mixer_get_frequency());
+            send_event(VOICE_EVENT_IS_PLAYING, &voice_playing);
+        }
+        quiet_counter = QUIET_COUNT;
+        td->tts_get_next = req.get_next;
+        genny_tts_start_text(req.text);
+        queue_reply(&voice_queue, 1);
+        return VOICE_STATE_DECODE;
+    }
+    case Q_VOICE_PLAY_TONE:
+    {
+        struct voice_tone_req req = *(struct voice_tone_req *)td->ev.data;
+        trigger_cpu_boost();
+        if (quiet_counter != 0)
+        {
+            voice_stop_playback();
+            dsp_configure(td->dsp, DSP_FLUSH, 0);
+        }
+        if (quiet_counter <= 0)
+        {
+            voice_playing = true;
+            dsp_configure(td->dsp, DSP_SET_OUT_FREQUENCY, mixer_get_frequency());
+            send_event(VOICE_EVENT_IS_PLAYING, &voice_playing);
+        }
+        quiet_counter = QUIET_COUNT;
+        td->tts_get_next = NULL;
+        genny_tts_start_tone(req.f1, req.dur_ms, req.f2);
+        queue_reply(&voice_queue, 1);
+        return VOICE_STATE_DECODE;
+    }
+    case Q_VOICE_PLAY:
+        queue_reply(&voice_queue, 0);
+        break;
+#else
     case Q_VOICE_PLAY:
         LOGFQUEUE("voice < Q_VOICE_PLAY");
 
@@ -397,6 +527,7 @@ static enum voice_state voice_message(struct voice_thread_data *td)
         speex_decoder_ctl(td->st, SPEEX_GET_LOOKAHEAD, &td->lookahead);
 
         return VOICE_STATE_DECODE;
+#endif
     case Q_VOICE_KILL:
         queue_delete(&voice_queue);
         return VOICE_STATE_QUIT;
@@ -421,6 +552,10 @@ static enum voice_state voice_message(struct voice_thread_data *td)
         /* Fall-through */
     case Q_VOICE_STOP:
         LOGFQUEUE("voice < Q_VOICE_STOP");
+#ifdef HAVE_GENNY_TTS
+        genny_tts_stop();
+        td->tts_get_next = NULL;
+#endif
         cancel_cpu_boost();
         voice_stop_playback();
         break;
@@ -437,6 +572,32 @@ static enum voice_state voice_decode(struct voice_thread_data *td)
     if (!queue_empty(&voice_queue))
         return VOICE_STATE_MESSAGE;
 
+#ifdef HAVE_GENNY_TTS
+    int got = genny_tts_render_frame(voice_buf->spx_outbuf, VOICE_FRAME_COUNT);
+    if (got <= 0)
+    {
+        const char *next = td->tts_get_next ? td->tts_get_next() : NULL;
+        if (next && *next)
+        {
+            genny_tts_start_text(next);
+            return VOICE_STATE_DECODE;
+        }
+        if (voice_unplayed_frames() > 0)
+            voice_start_playback();
+        return VOICE_STATE_MESSAGE;
+    }
+
+    if (voice_unplayed_frames() >= 2)
+        yield();
+
+    td->src.remcount  = got;
+    td->src.pin[0]    = voice_buf->spx_outbuf;
+    td->src.pin[1]    = NULL;
+    td->src.proc_mask = 0;
+
+    yield();
+    return VOICE_STATE_BUFFER_INSERT;
+#else
     /* Decode the data */
     if (speex_decode_int(td->st, &td->bits, voice_buf->spx_outbuf) < 0)
     {
@@ -481,7 +642,8 @@ static enum voice_state voice_decode(struct voice_thread_data *td)
             td->bits.bitPtr = bitPtr;
         }
 
-        yield();
+        if (voice_unplayed_frames() >= 2)
+            yield();
 
         /* Output the decoded frame */
         td->src.remcount  = VOICE_FRAME_COUNT - td->lookahead;
@@ -491,11 +653,12 @@ static enum voice_state voice_decode(struct voice_thread_data *td)
 
         td->lookahead -= MIN(VOICE_FRAME_COUNT, td->lookahead);
 
-        if (td->src.remcount > 0)
+    if (td->src.remcount > 0)
             return VOICE_STATE_BUFFER_INSERT;
     }
 
     return VOICE_STATE_DECODE;
+#endif
 }
 
 /* Process the PCM samples in the DSP and send out for mixing */
@@ -516,6 +679,11 @@ static enum voice_state voice_buffer_insert(struct voice_thread_data *td)
         td->dst = NULL;
 
         voice_buf_commit(dst.remcount);
+
+#ifdef HAVE_GENNY_TTS
+        if (voice_unplayed_frames() >= 2)
+            voice_start_playback();
+#endif
 
         /* Unless other effects are introduced to voice that have delays,
            all output should have been purged to dst in one call */

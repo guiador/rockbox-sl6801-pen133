@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "system.h"
+#include "power.h"
 #include "button.h"
 #include "kernel.h"
 #include "button-target.h"
@@ -19,18 +20,23 @@
 
 #define SETTLE_TICKS      1000u   /* 1 ms of the 1 MHz counter */
 
-/* Key ladder levels on ADC channel 1 (12-bit sample; idle reads high). */
-#define LADDER_DOWN_BELOW 0x5c0u       /* < : Down */
-#define LADDER_UP_BELOW   0xc90u       /* < : Up */
-#define LADDER_NONE_BELOW 0xd00u       /* < : no key */
-#define LADDER_SD_BELOW   0xf50u       /* < : SD-detect level (unverified) */
+/* pen133 key ladder levels on ADC channel 1 (12-bit sample; idle reads high). */
+#define LADDER_VOLUP_BELOW  0x0280u    /* < : Vol+ (stock ~0x00A0) -> UP */
+#define LADDER_VOLDN_BELOW  0x0660u    /* < : Vol- (stock ~0x0490..0x0590) -> DOWN */
+#define LADDER_RIGHT_BELOW  0x08F0u    /* < : Right (stock ~0x0750..0x0890) -> RIGHT */
+#define LADDER_LEFT_BELOW   0x0AD0u    /* < : Left (stock ~0x0950..0x0A50) -> LEFT */
+#define LADDER_REC_BELOW    0x0CC0u    /* < : Record (stock ~0x0B50..0x0C90) -> SELECT */
+#define LADDER_BACK_BELOW   0x0E80u    /* < : Back/Mode (stock ~0x0D00..0x0E00) -> UP|LEFT (Menu) */
 /* Key ids the ladder levels map to. */
 #define KEY_ID_NONE       0x00u
-#define KEY_ID_UP         0x25u
-#define KEY_ID_SD_DETECT  0x38u        /* not a button */
-#define KEY_ID_LEFT       0x42u
-#define KEY_ID_RIGHT      0x43u
-#define KEY_ID_DOWN       0x45u
+#define KEY_ID_LEFT       0x20u
+#define KEY_ID_RIGHT      0x22u
+#define KEY_ID_DOWN       0x23u
+#define KEY_ID_UP         0x24u
+#define KEY_ID_REC        0x34u
+#define KEY_ID_BACK       0x36u
+#define KEY_ID_ENTER      0x48u
+#define KEY_ID_POWER_IO   0x4du
 
 /* Debounce: a new state is accepted on the DEBOUNCE_SCANS-th consecutive
  * scan that sees it (the first sighting counts 1). */
@@ -69,10 +75,12 @@ static uint8_t center_tap;        /* ticks left of a latched tap */
 
 KEYS_ICODE static uint8_t adc_key_id(uint32_t raw)
 {
-    if (raw < LADDER_DOWN_BELOW) return KEY_ID_DOWN;
-    if (raw < LADDER_UP_BELOW)   return KEY_ID_UP;
-    if (raw < LADDER_NONE_BELOW) return KEY_ID_NONE;
-    if (raw < LADDER_SD_BELOW)   return KEY_ID_SD_DETECT;
+    if (raw < LADDER_VOLUP_BELOW) return KEY_ID_UP;
+    if (raw < LADDER_VOLDN_BELOW) return KEY_ID_DOWN;
+    if (raw < LADDER_RIGHT_BELOW) return KEY_ID_RIGHT;
+    if (raw < LADDER_LEFT_BELOW)  return KEY_ID_LEFT;
+    if (raw < LADDER_REC_BELOW)   return KEY_ID_REC;
+    if (raw < LADDER_BACK_BELOW)  return KEY_ID_BACK;
     return KEY_ID_NONE;
 }
 
@@ -326,10 +334,16 @@ static void center_init(void)
 KEYS_ICODE static uint32_t map_scan(void)
 {
     uint32_t v = 0;
-    if (adc_id == KEY_ID_DOWN) v |= BUTTON_DOWN;
-    if (adc_id == KEY_ID_UP) v |= BUTTON_UP;
-    if (gpio_id == KEY_ID_LEFT) v |= BUTTON_LEFT;
-    if (gpio_id == KEY_ID_RIGHT) v |= BUTTON_RIGHT;
+    switch (adc_id) {
+    case KEY_ID_UP:    v |= BUTTON_VOL_UP; break;
+    case KEY_ID_DOWN:  v |= BUTTON_VOL_DOWN; break;
+    case KEY_ID_LEFT:  v |= BUTTON_LEFT; break;
+    case KEY_ID_RIGHT: v |= BUTTON_RIGHT; break;
+    case KEY_ID_REC:   v |= BUTTON_REC; break;
+    case KEY_ID_BACK:  v |= BUTTON_BACK; break;
+    default: break;
+    }
+    if (gpio_id & 1u) v |= BUTTON_SELECT; /* GPIO3.11 Enter */
     return v;
 }
 
@@ -375,43 +389,43 @@ KEYS_ICODE static void discard_scan(void)
 
 KEYS_ICODE static void scan_tick(void)
 {
-    uint64_t now;
+    (void)settle_started;
     if (!buttons_ready)
         return;
     if (!yp3_adc_ready()) {
         discard_scan();
         return;
     }
-    switch (scan_phase) {
-    case 0:
-        adc_id = adc_key_id(REG(ADC_KEY_SAMPLE));
-        yp3_pin_config(PIN_OWNER_KEYS, PIN_KEY_LR_PULLUP);
-        if (!sl6801_counter64(&settle_started))
-            return;
-        scan_phase = 1;
-        break;
-    case 1:
-        if (!sl6801_counter64(&now) || now - settle_started < SETTLE_TICKS)
-            return;
-        if (!(REG(PIN_KEY_LR_INPUT) & PIN_KEY_LR_BIT)) {
-            gpio_id = KEY_ID_RIGHT;     /* low with the pull-up */
-            finish_scan();
-            break;
+    adc_id = adc_key_id(REG(ADC_KEY_SAMPLE));
+    uint8_t gio = 0;
+    if (!(REG(PIN_KEY_ENTER_INPUT) & PIN_KEY_ENTER_BIT))
+        gio |= 1u;
+    if (REG(PIN_KEY_POWER_INPUT) & PIN_KEY_POWER_BIT)
+        gio |= 2u;
+    gpio_id = gio;
+    {
+        /* GPIO1.6 is the latching side power switch (HIGH = ON, LOW = OFF).
+         * Do not treat it as BUTTON_SELECT; trigger clean shutdown when flipped
+         * from ON to OFF for 0.5 s, or after 1.0 s off-USB if booted while OFF. */
+        static bool switch_seen_on;
+        static unsigned switch_off_ticks;
+        if (gio & 2u) {
+            switch_seen_on = true;
+            switch_off_ticks = 0;
+        } else if (switch_seen_on) {
+            if (++switch_off_ticks >= (HZ / 2)) {
+                switch_seen_on = false;
+                switch_off_ticks = 0;
+                button_queue_try_post(SYS_POWEROFF, 0);
+            }
+        } else if (power_input_status() == POWER_INPUT_NONE) {
+            if (++switch_off_ticks >= HZ) {
+                switch_off_ticks = 0;
+                button_queue_try_post(SYS_POWEROFF, 0);
+            }
         }
-        yp3_pin_config(PIN_OWNER_KEYS, PIN_KEY_LR_PULLDOWN);
-        if (!sl6801_counter64(&settle_started))
-            return;
-        scan_phase = 2;
-        break;
-    case 2:
-        if (!sl6801_counter64(&now) || now - settle_started < SETTLE_TICKS)
-            return;
-        /* high with the pull-down */
-        gpio_id = (REG(PIN_KEY_LR_INPUT) & PIN_KEY_LR_BIT) ? KEY_ID_LEFT
-                                                         : KEY_ID_NONE;
-        finish_scan();
-        break;
     }
+    finish_scan();
 }
 
 void button_init_device(void)
@@ -419,6 +433,8 @@ void button_init_device(void)
     adc_init();
     if (!yp3_adc_ready())
         return;
+    yp3_pin_config(PIN_OWNER_KEYS, PIN_KEY_ENTER);
+    yp3_pin_config(PIN_OWNER_KEYS, PIN_KEY_POWER);
     buttons_ready = true;
     center_init();
 }

@@ -108,18 +108,45 @@ void yp3_usb_drop_softconn(void)
 }
 
 /* Park with IRQs masked, executing from SRAM and keeping bus traffic going,
- * so an armed recovery watchdog expires even if XIP is unusable. */
+ * so an armed recovery watchdog expires even if XIP is unusable.
+ * When YP3_RECOVERY_WATCHDOG is off, arm the hardware reset watchdog right
+ * here before parking so a fault/panic resets the SoC after ~16 s instead of
+ * draining the battery in an infinite spin loop. */
 __attribute__((section(".data.yp3_recovery_park"), naked, noreturn,
                aligned(4)))
 void yp3_recovery_park(void)
 {
     __asm__ volatile("cpsid i\n"
                      "bl yp3_usb_drop_softconn\n"
+#ifndef YP3_RECOVERY_WATCHDOG
+                     "ldr r1, 3f\n"
+                     "movs r2, #0\n"
+                     "str r2, [r1, #" STR(WDT_SELECTOR) "]\n"
+                     "str r2, [r1, #" STR(WDT_CTRL) "]\n"
+                     "movs r2, #1\n"
+                     "str r2, [r1, #" STR(WDT_ACK) "]\n"
+                     "str r2, [r1, #" STR(WDT_CTRL) "]\n"
+                     "movw r2, #" STR(WDT_MODE_RESET) "\n"
+                     "str r2, [r1, #" STR(WDT_MODE) "]\n"
+                     "movs r2, #" STR(WDT_SELECTOR_16S) "\n"
+                     "str r2, [r1, #" STR(WDT_SELECTOR) "]\n"
+                     "ldr r2, 4f\n"
+                     "str r2, [r1, #" STR(WDT_CAL) "]\n"
+                     "ldr r2, 5f\n"
+                     "str r2, [r1, #" STR(WDT_REFRESH) "]\n"
+                     "dsb\n"
+#endif
                      "ldr r1, 2f\n"
                      "1: ldr r2, [r1]\n"
                      "b 1b\n"
                      ".balign 4\n"
-                     "2: .word " STR(SL6801_COUNTER_LO));
+                     "2: .word " STR(SL6801_COUNTER_LO) "\n"
+#ifndef YP3_RECOVERY_WATCHDOG
+                     "3: .word " STR(WDT_BASE) "\n"
+                     "4: .word 0x007fff00\n"
+                     "5: .word " STR(WDT_REFRESH_KEY) "\n"
+#endif
+                     );
 }
 
 #define UDELAY_POLL_LIMIT 10000000u

@@ -44,6 +44,7 @@ void bt_drv_close(void);
  * little later (commands, ACL), so a driver whose queue holds all of the
  * controller's ACL buffers never needs to. */
 bool bt_drv_send(const void *pkt, size_t len);
+const char *bt_drv_last_error(void);
 
 #ifdef HAVE_BLUETOOTH_DRV_CAL
 /* Radio calibration a driver can reuse instead of measuring at every

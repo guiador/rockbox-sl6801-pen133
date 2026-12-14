@@ -65,4 +65,10 @@ bool tv_traverse_lines(void);
  */
 void tv_move_window(int window_delta, int column_delta);
 
+#ifdef HAVE_GENNY_TTS
+void tv_toggle_speech(void);
+void tv_stop_speech(void);
+void tv_force_respeak(void);
+#endif
+
 #endif

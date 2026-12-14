@@ -1587,7 +1587,7 @@
     *: "Ejemplo de velocidad de desplazamiento"
   </dest>
   <voice>
-    *: ""
+    *: "Ejemplo de velocidad de desplazamiento"
   </voice>
 </phrase>
 <phrase>
@@ -1629,7 +1629,7 @@
     *: "Texto ejemplo del tamaño del paso de desplazamiento"
   </dest>
   <voice>
-    *: ""
+    *: "Ejemplo de paso de desplazamiento"
   </voice>
 </phrase>
 <phrase>
@@ -2441,7 +2441,7 @@
   </dest>
   <voice>
     *: none
-    recording: ""
+    recording: "Tiempo"
   </voice>
 </phrase>
 <phrase>
@@ -2458,7 +2458,7 @@
   </dest>
   <voice>
     *: none
-    recording: ""
+    recording: "Pregrabación"
   </voice>
 </phrase>
 <phrase>
@@ -2475,14 +2475,15 @@
   </source>
   <dest>
     *: none
-    iaudiom5,iaudiox5: "Disco duro lleno. Pulse POWER para continuar"
-    iriverh100,iriverh120,iriverh300: "Disco duro lleno. Pulse STOP para continuar"
-    recording: "Disco duro lleno. Pulse OFF para continuar"
-    samsungyh*,sansac200*,sansae200*,vibe500: "Disco duro lleno. Pulse RETR. para continuar"
+    iaudiom5,iaudiox5: "Disco lleno. Pulse POWER para continuar"
+    iriverh100,iriverh120,iriverh300: "Disco lleno. Pulse STOP para continuar"
+    recording: "Disco lleno. Pulse Atrás para continuar"
+    samsungyh*: "Disco lleno. Pulse IZQ para continuar"
+    sansac200*,sansae200*,vibe500: "Disco lleno. Pulse PREV para continuar"
   </dest>
   <voice>
     *: none
-    iaudiom5,iaudiox5,iriverh100,iriverh120,iriverh300,recording,samsungyh*,sansac200*,sansae200*,vibe500: ""
+    iaudiom5,iaudiox5,iriverh100,iriverh120,iriverh300,recording,samsungyh*,sansac200*,sansae200*,vibe500: "Disco lleno. Pulsa atrás para continuar"
   </voice>
 </phrase>
 <phrase>
@@ -2721,7 +2722,7 @@
   </dest>
   <voice>
     *: none
-    rtc: ""
+    rtc: "Domingo"
   </voice>
 </phrase>
 <phrase>
@@ -2738,7 +2739,7 @@
   </dest>
   <voice>
     *: none
-    rtc: ""
+    rtc: "Lunes"
   </voice>
 </phrase>
 <phrase>
@@ -2755,7 +2756,7 @@
   </dest>
   <voice>
     *: none
-    rtc: ""
+    rtc: "Martes"
   </voice>
 </phrase>
 <phrase>
@@ -2772,7 +2773,7 @@
   </dest>
   <voice>
     *: none
-    rtc: ""
+    rtc: "Miércoles"
   </voice>
 </phrase>
 <phrase>
@@ -2789,7 +2790,7 @@
   </dest>
   <voice>
     *: none
-    rtc: ""
+    rtc: "Jueves"
   </voice>
 </phrase>
 <phrase>
@@ -2806,7 +2807,7 @@
   </dest>
   <voice>
     *: none
-    rtc: ""
+    rtc: "Viernes"
   </voice>
 </phrase>
 <phrase>
@@ -2823,7 +2824,7 @@
   </dest>
   <voice>
     *: none
-    rtc: ""
+    rtc: "Sábado"
   </voice>
 </phrase>
 <phrase>
@@ -3677,7 +3678,7 @@
     *: "B"
   </dest>
   <voice>
-    *: ""
+    *: "bytes"
   </voice>
 </phrase>
 <phrase>
@@ -4237,7 +4238,7 @@
     *: "Creando"
   </dest>
   <voice>
-    *: ""
+    *: "Creando"
   </voice>
 </phrase>
 <phrase>
@@ -4550,18 +4551,20 @@
     ipod*: "PLAY/PAUSE to abort"
     iriverh10,iriverh10_5gb,sansac200*,sansae200*,vibe500: "PREV to abort"
     iriverh100,iriverh120,iriverh300: "STOP to abort"
+    yp3: "LEFT to abort"
   </source>
   <dest>
     *: "OFF para cancelar"
     gigabeatfx: "POWER para cancelar"
-    gigabeats,sansafuzeplus: "RETR. para cancelar"
+    gigabeats,sansafuzeplus: "ATRÁS para cancelar"
     iaudiom5,iaudiox5: "Mantén PLAY para cancelar"
     ipod*: "PLAY/PAUSE para cancelar"
     iriverh10,iriverh10_5gb,sansac200*,sansae200*,vibe500: "PREV para cancelar"
     iriverh100,iriverh120,iriverh300: "STOP para cancelar"
+    yp3: "ATRÁS para cancelar"
   </dest>
   <voice>
-    *: ""
+    *: "Pulsa atrás para cancelar"
   </voice>
 </phrase>
 <phrase>
@@ -4771,7 +4774,7 @@
     *: "Modo de edición: %s %s"
   </dest>
   <voice>
-    *: ""
+    *: "Modo de edición"
   </voice>
 </phrase>
 <phrase>
@@ -5928,7 +5931,7 @@
   </dest>
   <voice>
     *: none
-    lcd_color: ""
+    lcd_color: "Color inválido"
   </voice>
 </phrase>
 <phrase>
@@ -6221,7 +6224,7 @@
   </dest>
   <voice>
     *: none
-    lcd_color: ""
+    lcd_color: "Rojo verde azul"
   </voice>
 </phrase>
 <phrase>
@@ -6565,7 +6568,7 @@
   </dest>
   <voice>
     *: none
-    lcd_color: ""
+    lcd_color: "Valor RGB"
   </voice>
 </phrase>
 <phrase>
@@ -7872,7 +7875,7 @@
   <source>
     *: "PLAY = Yes"
     cowond2*: "MENU, or top-right = Yes"
-    creativezen*,gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Yes"
+    creativezen*,gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*,yp3: "SELECT = Yes"
     iriverh100,iriverh120,iriverh300: "NAVI = Yes"
     mrobe500: "PLAY, POWER, or top-right = Yes"
     vibe500: "OK = Yes"
@@ -7880,13 +7883,14 @@
   <dest>
     *: "PLAY = Sí"
     cowond2*: "MENÚ o arriba-derecha = Sí"
-    creativezen*,gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Sí"
+    creativezen*,gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*,yp3: "SELECT = Sí"
     iriverh100,iriverh120,iriverh300: "NAVI = Sí"
     mrobe500: "PLAY, POWER o arriba-derecha = Sí"
     vibe500: "OK = Sí"
   </dest>
   <voice>
-    *: ""
+    *: "Pulsa Play para confirmar"
+    yp3: "Botón central es sí"
   </voice>
 </phrase>
 <phrase>
@@ -7928,7 +7932,7 @@
     *: "Otro = No"
   </dest>
   <voice>
-    *: ""
+    *: "Cualquier otro es no"
   </voice>
 </phrase>
 <phrase>
@@ -8181,7 +8185,7 @@
     *: "Botones desbloqueados"
   </dest>
   <voice>
-    *: ""
+    *: "Botones desbloqueados"
   </voice>
 </phrase>
 <phrase>
@@ -8826,7 +8830,7 @@
     *: ", Mezclado"
   </dest>
   <voice>
-    *: ""
+    *: "Mezclado"
   </voice>
 </phrase>
 <phrase>
@@ -9012,7 +9016,7 @@
     *: "Botones bloqueados"
   </dest>
   <voice>
-    *: ""
+    *: "Botones bloqueados"
   </voice>
 </phrase>
 <phrase>
@@ -9397,7 +9401,7 @@
   </dest>
   <voice>
     *: none
-    recording: ""
+    recording: "Tamaño"
   </voice>
 </phrase>
 <phrase>
@@ -9431,7 +9435,7 @@
   </dest>
   <voice>
     *: none
-    recording: ""
+    recording: "Tiempo de división"
   </voice>
 </phrase>
 <phrase>
@@ -9444,11 +9448,11 @@
   </source>
   <dest>
     *: none
-    recording: "~CLIP:"
+    recording: "CLIP:"
   </dest>
   <voice>
     *: none
-    recording: ""
+    recording: "Saturación"
   </voice>
 </phrase>
 <phrase>
@@ -9482,7 +9486,7 @@
   </dest>
   <voice>
     *: none
-    recording: ""
+    recording: "Nombre"
   </voice>
 </phrase>
 <phrase>
@@ -13837,7 +13841,7 @@
     *: "Juegos"
   </dest>
   <voice>
-    *: ""
+    *: "Juegos"
   </voice>
 </phrase>
 <phrase>
@@ -14507,7 +14511,7 @@
     *: "Propiedades del directorio"
   </dest>
   <voice>
-    *: ""
+    *: "Propiedades del directorio"
   </voice>
 </phrase>
 <phrase>
@@ -14521,7 +14525,7 @@
     *: "Propiedades del archivo"
   </dest>
   <voice>
-    *: ""
+    *: "Propiedades del archivo"
   </voice>
 </phrase>
 <phrase>
@@ -15264,7 +15268,7 @@
     *: "dAY"
   </source>
   <dest>
-    *: "~dAY"
+    *: "dAY"
   </dest>
   <voice>
     *: ""
@@ -17167,5 +17171,443 @@
   <voice>
     *: none
     touchscreen: "Atajos del Flick Tactil"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGCACHE_NO_MEMORY
+  desc: database menus do not fit in free memory (low-memory targets, usually while playing)
+  user: core
+  <source>
+    *: "Not enough memory for the database menus. Stop playback and try again."
+    yp3: "Not enough memory for the database menus. Try a lighter theme."
+  </source>
+  <dest>
+    *: "No hay memoria suficiente para los menús de base de datos. Detén la reproducción e inténtalo de nuevo."
+    yp3: "No hay memoria suficiente para la base de datos. Prueba un tema más ligero."
+  </dest>
+  <voice>
+    *: "Memoria insuficiente"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH
+  desc: Bluetooth setting and menu
+  user: core
+  <source>
+    *: none
+    bluetooth: "Bluetooth"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Bluetooth"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Bluetooth"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_AUTOCONNECT
+  desc: Bluetooth: connect to the most recent paired device at power-on
+  user: core
+  <source>
+    *: none
+    bluetooth: "Auto-Connect"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Autoconexión"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Autoconexión"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_SCAN
+  desc: Bluetooth menu: search for devices and connect to one
+  user: core
+  <source>
+    *: none
+    bluetooth: "Scan and Connect"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Buscar y conectar"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Buscar y conectar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_SCANNING
+  desc: Bluetooth: title while searching for devices
+  user: core
+  <source>
+    *: none
+    bluetooth: "Scanning..."
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Buscando..."
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Buscando"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_PAIRED
+  desc: Bluetooth menu: list of paired devices
+  user: core
+  <source>
+    *: none
+    bluetooth: "Paired Devices"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Dispositivos vinculados"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Dispositivos vinculados"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_CONNECT
+  desc: Bluetooth: connect to the selected device
+  user: core
+  <source>
+    *: none
+    bluetooth: "Connect"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Conectar"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Conectar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_FORGET
+  desc: Bluetooth: remove the selected paired device
+  user: core
+  <source>
+    *: none
+    bluetooth: "Forget"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Olvidar"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Olvidar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_DISCONNECT
+  desc: Bluetooth menu: disconnect the connected device
+  user: core
+  <source>
+    *: none
+    bluetooth: "Disconnect"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Desconectar"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Desconectar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_CONNECTING
+  desc: Bluetooth: splash and status while connecting
+  user: core
+  <source>
+    *: none
+    bluetooth: "Connecting..."
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Conectando..."
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Conectando"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_NOT_CONNECTED
+  desc: Bluetooth menu: status line, no device connected
+  user: core
+  <source>
+    *: none
+    bluetooth: "Not Connected"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "No conectado"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "No conectado"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_CONNECTED
+  desc: Bluetooth menu: status line, followed by the device name
+  user: core
+  <source>
+    *: none
+    bluetooth: "Connected"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Conectado"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Conectado"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_STREAMING
+  desc: Bluetooth menu: status line, playing to the device; followed by its name
+  user: core
+  <source>
+    *: none
+    bluetooth: "Streaming"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Transmitiendo"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Transmitiendo"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_TURNING_ON
+  desc: Bluetooth: splash while the radio starts
+  user: core
+  <source>
+    *: none
+    bluetooth: "Turning on Bluetooth..."
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Activando Bluetooth..."
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Activando Bluetooth"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_UNAVAILABLE
+  desc: Bluetooth: power-on failed
+  user: core
+  <source>
+    *: none
+    bluetooth: "Bluetooth not available"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Bluetooth no disponible"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Bluetooth no disponible"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_NO_DEVICES
+  desc: Bluetooth: scan found nothing
+  user: core
+  <source>
+    *: none
+    bluetooth: "No devices found"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "No se encontraron dispositivos"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "No se encontraron dispositivos"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_CONNECT_FAILED
+  desc: Bluetooth: connecting to a device failed
+  user: core
+  <source>
+    *: none
+    bluetooth: "Could not connect"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "No se pudo conectar"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "No se pudo conectar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_AUDIO_NO_MEMORY
+  desc: the playback buffer does not fit in free memory (low-memory targets, e.g. a theme with large fonts)
+  user: core
+  <source>
+    *: "Not enough memory to play. Try a lighter theme."
+  </source>
+  <dest>
+    *: "Memoria insuficiente para reproducir. Prueba un tema más ligero."
+  </dest>
+  <voice>
+    *: "Memoria insuficiente"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGCACHE_STOP_PLAYBACK
+  desc: database menus do not fit while playing: stop playback to free its buffer?
+  user: core
+  <source>
+    *: none
+    yp3: "Not enough memory for the database while music plays. Stop playback? A lighter theme also helps."
+  </source>
+  <dest>
+    *: none
+    yp3: "Memoria insuficiente para la base de datos durante la reproducción. ¿Detener la reproducción? Un tema más ligero también ayuda."
+  </dest>
+  <voice>
+    *: none
+    yp3: "¿Detener la reproducción?"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SHUTDOWN_ITEM
+  desc: main menu entry: power the player off
+  user: core
+  <source>
+    *: none
+    yp3: "Shut Down"
+  </source>
+  <dest>
+    *: none
+    yp3: "Apagar"
+  </dest>
+  <voice>
+    *: none
+    yp3: "Apagar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_THEME_LOW_MEMORY
+  desc: after loading a theme: it leaves too little memory for playback or the database
+  user: core
+  <source>
+    *: none
+    yp3: "This theme leaves little memory: playback or the database may fail. Try a lighter theme."
+  </source>
+  <dest>
+    *: none
+    yp3: "Este tema deja poca memoria: la reproducción o la base de datos pueden fallar. Prueba un tema más ligero."
+  </dest>
+  <voice>
+    *: none
+    yp3: "Memoria baja"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_KBD_HINT
+  desc: virtual keyboard footer on five-key players: hold Select = done, hold Right = delete, hold Left = cancel
+  user: core
+  <source>
+    *: none
+    yp3: "Hold: Sel=OK R=Del L=Quit"
+  </source>
+  <dest>
+    *: none
+    yp3: "Mantén: Sel=OK Atrás=Salir"
+  </dest>
+  <voice>
+    *: none
+    yp3: "Mantén seleccionar para aceptar, atrás para borrar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_BATTERY
+  desc: Bluetooth menu: the connected headset's battery level; followed by a percentage
+  user: core
+  <source>
+    *: none
+    bluetooth: "Headset battery"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Batería del auricular"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Batería del auricular"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CHARGE_LIMIT
+  desc: in battery settings: charging stops at this battery level
+  user: core
+  <source>
+    *: none
+    charge_limit: "Charge Limit"
+  </source>
+  <dest>
+    *: none
+    charge_limit: "Límite de carga"
+  </dest>
+  <voice>
+    *: none
+    charge_limit: "Límite de carga"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BLUETOOTH_TYPE_CODE
+  desc: Bluetooth: pairing a keyboard; %s is the code to type on it
+  user: core
+  <source>
+    *: none
+    bluetooth: "Type %s and Enter on the keyboard"
+  </source>
+  <dest>
+    *: none
+    bluetooth: "Escribe %s y Enter en el teclado"
+  </dest>
+  <voice>
+    *: none
+    bluetooth: "Escribe el código y pulsa Intro"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_REC_NO_MEMORY
+  desc: the recording buffer does not fit in free memory (yp3: a theme or Bluetooth holds too much)
+  user: core
+  <source>
+    *: none
+    yp3: "Not enough memory to record. Try a lighter theme."
+  </source>
+  <dest>
+    *: none
+    yp3: "Memoria insuficiente para grabar. Prueba un tema más ligero."
+  </dest>
+  <voice>
+    *: none
+    yp3: "Memoria insuficiente para grabar"
   </voice>
 </phrase>

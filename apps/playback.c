@@ -55,6 +55,7 @@
 #include "general.h"
 #include "iap-usb.h"
 #include <stdio.h>
+#include "file.h"
 
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
@@ -1323,15 +1324,19 @@ static size_t pb_block_size(struct pb_carving c, bool minimal)
 static size_t audio_buffer_fallback_size(void)
 {
     size_t avail = core_allocatable();
-    return (avail > 8 * 1024 ? avail - 8 * 1024 : 0) & ~(size_t)15;
+    return (avail > 4 * 1024 ? avail - 4 * 1024 : 0) & ~(size_t)15;
 }
 
 /* Whether audio_reset_buffer() can succeed. An existing buffer is freed
  * and allocated again, so count it as available. */
 static bool audio_buffer_fits(void)
 {
-    return audiobuf_handle > 0 ||
-           core_allocatable() >= pb_block_size(pb_want, true);
+    if (audiobuf_handle > 0)
+        return true;
+    size_t need = pb_block_size(pb_want, true);
+    if (core_allocatable() < need)
+        talk_buffer_set_policy(TALK_BUFFER_LOOSE);
+    return core_allocatable() >= need;
 }
 
 bool audio_low_memory(void)
@@ -1356,6 +1361,24 @@ static void audio_no_memory(void)
 #ifdef HAVE_DEVLOG
     dev_log_heap(true);
 #endif
+    {
+        char diag[160];
+        int n = snprintf(diag, sizeof(diag),
+                         "avail=%lu alloc=%lu arena=%d lend=%d min=%lu full=%lu\n",
+                         (unsigned long)core_available(),
+                         (unsigned long)core_allocatable(),
+                         (int)pb_want.arena_ring,
+                         (int)pb_want.lend,
+                         (unsigned long)pb_block_size(pb_want, true),
+                         (unsigned long)pb_block_size(pb_want, false));
+        int fd = open("/.rockbox/play_diag.txt",
+                      O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        if (fd >= 0) {
+            if (n > 0)
+                write(fd, diag, n < (int)sizeof(diag) ? n : (int)sizeof(diag));
+            close(fd);
+        }
+    }
     splash(HZ*2, ID2P(LANG_AUDIO_NO_MEMORY));
 }
 #endif
@@ -1378,6 +1401,7 @@ static void audio_release_buffer(void)
     arena_ring_place(false);
     codec_extra = NULL;
 #endif
+    talk_buffer_set_policy(TALK_BUFFER_DEFAULT);
 }
 #endif
 
@@ -1406,8 +1430,13 @@ static void audio_reset_buffer(void)
     struct pb_carving have = { arena_ring_on, pb_want.lend && !arena_ring_on };
     pb_made = pb_want;
 #endif
+#ifdef TARGET_AUDIO_BUFFER_CAP
+    if (core_allocatable() < pb_block_size(have, false))
+        talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
+#else
     if (core_allocatable() < pcmbuf_size_reqd())
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
+#endif
 #ifdef TARGET_AUDIO_BUFFER_CAP
     /* A bounded input buffer leaves heap for menus and games. Include PCM
      * descriptors, guard, alignment and scratch, not just the PCM ring. */
@@ -4102,11 +4131,12 @@ void audio_playback_handler(struct queue_event *ev)
 #ifdef TARGET_AUDIO_BUFFER_CAP
             /* only for audio_stop(): the shrink callback and
              * audio_hard_stop() (data 1) go on to shrink or free the
-             * buffer themselves */
-            if (ev->data == 0)
+             * buffer themselves. For Q_AUDIO_INIT_RECORDING (data 1)
+             * and SYS_USB_CONNECTED (data = seqnum), always release. */
+            if (ev->id != Q_AUDIO_STOP || ev->data == 0)
                 audio_release_buffer();
 #endif
-            if (ev->data != 0)
+            if (ev->id == Q_AUDIO_STOP && ev->data != 0)
                 queue_clear(&audio_queue);
             return; /* no more playback */
 
@@ -4541,6 +4571,7 @@ void audio_hard_stop(void)
     arena_ring_place(false);
     codec_extra = NULL;
 #endif
+    talk_buffer_set_policy(TALK_BUFFER_DEFAULT);
 }
 
 /* Resume playback if paused */

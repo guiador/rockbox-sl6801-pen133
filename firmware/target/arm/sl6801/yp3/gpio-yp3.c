@@ -24,14 +24,14 @@ static const struct {
     { 3, 4, PIN_OWNER_SD }, { 3, 5, PIN_OWNER_SD }, { 3, 6, PIN_OWNER_SD },
     { 3, 7, PIN_OWNER_SD }, { 3, 8, PIN_OWNER_SD }, { 3, 9, PIN_OWNER_SD },
     { 1, 11, PIN_OWNER_TUNER }, { 1, 13, PIN_OWNER_TUNER },
-    { 3, 11, PIN_OWNER_TUNER },
+    { 3, 11, PIN_OWNER_KEYS },
     { 1, 7, PIN_OWNER_AUDIO }, { 1, 9, PIN_OWNER_AUDIO },
     { 1, 14, PIN_OWNER_AUDIO }, { 1, 15, PIN_OWNER_AUDIO },
     { 1, 20, PIN_OWNER_AUDIO }, { 1, 21, PIN_OWNER_AUDIO },
     { 1, 30, PIN_OWNER_AUDIO },
-    { 1, 17, PIN_OWNER_BACKLIGHT },
+    { 1, 17, PIN_OWNER_BACKLIGHT }, { 1, 19, PIN_OWNER_AUDIO },
     { 3, 0, PIN_OWNER_KEYS }, { 3, 12, PIN_OWNER_KEYS },
-    { 2, 2, PIN_OWNER_KEYS },
+    { 1, 6, PIN_OWNER_KEYS }, { 2, 2, PIN_OWNER_KEYS },
     { 1, 22, PIN_OWNER_USB }, { 1, 23, PIN_OWNER_USB },
 };
 

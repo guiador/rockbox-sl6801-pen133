@@ -58,6 +58,511 @@
 const char* const dir_thumbnail_name = "_dirname.talk";
 const char* const file_thumbnail_ext = ".talk";
 
+#ifdef HAVE_GENNY_TTS
+#include "genny_tts.h"
+#include "genny_voiceonly_es.h"
+
+#define GENNY_Q_SIZE 16
+#define GENNY_Q_MASK (GENNY_Q_SIZE - 1)
+#define GENNY_Q_TEXT 160
+
+static struct mutex genny_q_mutex SHAREDBSS_ATTR;
+static char genny_q[GENNY_Q_SIZE][GENNY_Q_TEXT];
+static char genny_active_utt[GENNY_Q_TEXT];
+static int genny_q_read;
+static int genny_q_write;
+static bool genny_initialized;
+static bool genny_need_shutup;
+static bool genny_force_enqueue_next;
+static int genny_temp_disable_count;
+
+static void talk_apply_genny_values(int rate, int pitch, int voice, bool seseo)
+{
+    struct genny_tts_cfg cfg;
+    cfg.rate_pct = (rate >= 50) ? rate : 125;
+    cfg.pitch_hz = pitch;
+    cfg.voice_profile = voice;
+    cfg.seseo = seseo;
+    genny_tts_set_config(&cfg);
+}
+
+void talk_apply_genny_settings(void)
+{
+    talk_apply_genny_values(global_settings.tts_rate,
+                            global_settings.tts_pitch,
+                            global_settings.tts_voice,
+                            global_settings.tts_seseo);
+}
+
+void talk_apply_genny_cb(int val)
+{
+    (void)val;
+    talk_apply_genny_settings();
+}
+
+int32_t talk_preview_tts_rate_id(int val, int unit)
+{
+    talk_apply_genny_values(val, global_settings.tts_pitch,
+                            global_settings.tts_voice,
+                            global_settings.tts_seseo);
+    return TALK_ID(val, unit);
+}
+
+int32_t talk_preview_tts_pitch_id(int val, int unit)
+{
+    talk_apply_genny_values(global_settings.tts_rate, val,
+                            global_settings.tts_voice,
+                            global_settings.tts_seseo);
+    return TALK_ID(val, unit);
+}
+
+static const char *genny_next_cb(void)
+{
+    const char *ret = NULL;
+    mutex_lock(&genny_q_mutex);
+    int nxt = (genny_q_read + 1) & GENNY_Q_MASK;
+    if (nxt != genny_q_write)
+    {
+        genny_q_read = nxt;
+        strmemccpy(genny_active_utt, genny_q[genny_q_read], sizeof(genny_active_utt));
+        ret = genny_active_utt;
+    }
+    else
+    {
+        genny_q_read = genny_q_write;
+    }
+    mutex_unlock(&genny_q_mutex);
+    return ret;
+}
+
+void talk_force_shutup(void)
+{
+    voice_play_stop();
+    if (genny_initialized)
+    {
+        mutex_lock(&genny_q_mutex);
+        genny_q_read = genny_q_write = 0;
+        mutex_unlock(&genny_q_mutex);
+    }
+    genny_need_shutup = false;
+}
+
+void talk_shutup(void)
+{
+    if (genny_need_shutup && !genny_force_enqueue_next)
+        talk_force_shutup();
+}
+
+void talk_force_enqueue_next(void)
+{
+    genny_force_enqueue_next = true;
+}
+
+bool is_voice_queued(void)
+{
+    if (!genny_initialized)
+        return false;
+    mutex_lock(&genny_q_mutex);
+    bool queued = (genny_q_read != genny_q_write) || genny_tts_is_active();
+    mutex_unlock(&genny_q_mutex);
+    return queued;
+}
+
+int talk_text(const char *utf8, bool enqueue)
+{
+    if (!genny_initialized || !utf8 || !*utf8)
+        return 0;
+    if (genny_temp_disable_count > 0)
+        return -1;
+
+    if (!enqueue && !genny_force_enqueue_next && genny_need_shutup)
+        talk_force_shutup();
+    genny_force_enqueue_next = false;
+
+    bool start_now = false;
+    mutex_lock(&genny_q_mutex);
+    if (genny_q_read == genny_q_write)
+    {
+        int w = genny_q_write;
+        strmemccpy(genny_q[w], utf8, GENNY_Q_TEXT);
+        strmemccpy(genny_active_utt, genny_q[w], sizeof(genny_active_utt));
+        genny_q_write = (w + 1) & GENNY_Q_MASK;
+        start_now = true;
+    }
+    else
+    {
+        int nxt_w = (genny_q_write + 1) & GENNY_Q_MASK;
+        if (nxt_w != genny_q_read)
+        {
+            strmemccpy(genny_q[genny_q_write], utf8, GENNY_Q_TEXT);
+            genny_q_write = nxt_w;
+        }
+    }
+    mutex_unlock(&genny_q_mutex);
+
+    if (start_now)
+        voice_play_tts(genny_active_utt, genny_next_cb);
+
+    genny_need_shutup = true;
+    return 0;
+}
+
+void talk_tone(uint16_t freq1_hz, uint16_t dur_ms, uint16_t freq2_hz)
+{
+    if (!genny_initialized || genny_temp_disable_count > 0)
+        return;
+    talk_force_shutup();
+    voice_play_tone(freq1_hz, dur_ms, freq2_hz);
+    genny_need_shutup = true;
+}
+
+void talk_init(void)
+{
+    if (!genny_initialized)
+    {
+        mutex_init(&genny_q_mutex);
+        genny_tts_init();
+        genny_initialized = true;
+    }
+    genny_temp_disable_count = 0;
+    talk_force_shutup();
+    talk_apply_genny_settings();
+    voice_thread_init();
+}
+
+int talk_get_bufsize(void)
+{
+    return 0;
+}
+
+size_t talkbuf_init(char *bufstart)
+{
+    (void)bufstart;
+    return 0;
+}
+
+void talk_buffer_set_policy(int policy)
+{
+    (void)policy;
+}
+
+void talk_disable(bool disable)
+{
+    if (disable)
+        genny_temp_disable_count++;
+    else if (genny_temp_disable_count > 0)
+        genny_temp_disable_count--;
+}
+
+void talk_announce_voice_invalid(void)
+{
+}
+
+int talk_id(int32_t id, bool enqueue)
+{
+    if (genny_temp_disable_count > 0 || id == -1)
+        return -1;
+
+    int decimals = (((uint32_t)id) >> DECIMAL_SHIFT) & 0x7;
+    int32_t unit = ((uint32_t)id) >> UNIT_SHIFT;
+    if (unit || decimals)
+    {
+        int32_t val = (uint32_t)id << (32 - DECIMAL_SHIFT);
+        val >>= (32 - DECIMAL_SHIFT);
+        return talk_value_decimal(val, unit, decimals, enqueue);
+    }
+
+    if (id > VOICEONLY_DELIMITER && id < LANG_LAST_VOICEONLY_INDEX_IN_ARRAY)
+    {
+        const char *s = genny_voiceonly_es[id - VOICEONLY_DELIMITER - 1];
+        return (s && *s) ? talk_text(s, enqueue) : 0;
+    }
+
+    if (id >= 0 && id < LANG_LAST_INDEX_IN_ARRAY)
+    {
+        const char *s = (const char *)str(id);
+        return (s && *s) ? talk_text(s, enqueue) : 0;
+    }
+    return 0;
+}
+
+int talk_idarray(const long *ids, bool enqueue)
+{
+    if (!ids) return 0;
+    int r = 0;
+    while (*ids != TALK_FINAL_ID)
+    {
+        r = talk_id(*ids++, enqueue);
+        if (r < 0) return r;
+        enqueue = true;
+    }
+    return r;
+}
+
+int talk_number(long n, bool enqueue)
+{
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%ld", n);
+    return talk_text(buf, enqueue);
+}
+
+static const char *unit_name_es(int unit, long n)
+{
+    bool sing = (n == 1 || n == -1);
+    switch (unit)
+    {
+    case UNIT_MS:      return sing ? "milisegundo" : "milisegundos";
+    case UNIT_SEC:     return sing ? "segundo" : "segundos";
+    case UNIT_MIN:     return sing ? "minuto" : "minutos";
+    case UNIT_HOUR:    return sing ? "hora" : "horas";
+    case UNIT_KHZ:     return "kilohercios";
+    case UNIT_DB:      return "decibelios";
+    case UNIT_PERCENT: return "por ciento";
+    case UNIT_MAH:     return "miliamperios hora";
+    case UNIT_PIXEL:   return sing ? "píxel" : "píxeles";
+    case UNIT_PER_SEC: return "por segundo";
+    case UNIT_HERTZ:   return "hercios";
+    case UNIT_MB:      return sing ? "megabyte" : "megabytes";
+    case UNIT_KBIT:    return "kilobits por segundo";
+    case UNIT_PM_TICK: return "unidades";
+    default:           return "";
+    }
+}
+
+void talk_fractional(char *tbuf, int value, int unit)
+{
+    int i;
+    for (i = (int)strlen(tbuf) - 1; i >= 0 && tbuf[i] == '0'; i--)
+        tbuf[i] = '\0';
+
+    char buf[96];
+    const char *uname = (unit > VOICEONLY_DELIMITER && unit < LANG_LAST_VOICEONLY_INDEX_IN_ARRAY)
+                      ? genny_voiceonly_es[unit - VOICEONLY_DELIMITER - 1]
+                      : (unit >= 0 && unit < LANG_LAST_INDEX_IN_ARRAY) ? (const char *)str(unit) : "";
+    if (tbuf[0])
+        snprintf(buf, sizeof(buf), "%d coma %s %s", value, tbuf, uname ? uname : "");
+    else
+        snprintf(buf, sizeof(buf), "%d %s", value, uname ? uname : "");
+    talk_text(buf, true);
+}
+
+int talk_value(long n, int unit, bool enqueue)
+{
+    return talk_value_decimal(n, unit, 0, enqueue);
+}
+
+int talk_value_decimal(long n, int unit, int decimals, bool enqueue)
+{
+    if (genny_temp_disable_count > 0)
+        return -1;
+    if (unit == UNIT_TIME)
+        return talk_time_intervals(n, UNIT_SEC, enqueue);
+
+    static const long pow10[] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000 };
+    char buf[96];
+    const char *sign = (n > 0 && (unit == UNIT_SIGNED || unit == UNIT_DB)) ? "más " : "";
+    const char *neg  = (n < 0) ? "menos " : "";
+    long absn = (n < 0) ? -n : n;
+    const char *uname = unit_name_es(unit, decimals ? 2 : n);
+
+    if (decimals > 0 && decimals < 8)
+    {
+        char frac[16];
+        char fmt[8] = "%01ld";
+        fmt[2] = '0' + decimals;
+        snprintf(frac, sizeof(frac), fmt, absn % pow10[decimals]);
+        for (int i = (int)strlen(frac) - 1; i >= 0 && frac[i] == '0'; i--)
+            frac[i] = '\0';
+        if (frac[0])
+            snprintf(buf, sizeof(buf), "%s%s%ld coma %s %s", sign, neg, absn / pow10[decimals], frac, uname);
+        else
+            snprintf(buf, sizeof(buf), "%s%s%ld %s", sign, neg, absn / pow10[decimals], uname);
+    }
+    else
+    {
+        snprintf(buf, sizeof(buf), "%s%s%ld %s", sign, neg, absn, uname);
+    }
+    return talk_text(buf, enqueue);
+}
+
+int talk_time_intervals(long time, int unit_idx, bool enqueue)
+{
+    if (genny_temp_disable_count > 0)
+        return -1;
+    unsigned long units_in[UNIT_IDX_TIME_COUNT];
+    time_split_units(unit_idx, labs(time), &units_in);
+
+    if (time == 0)
+        return talk_value(0, unit_idx, enqueue);
+
+    char buf[128];
+    int pos = 0;
+    if (time < 0)
+        pos += snprintf(buf + pos, sizeof(buf) - pos, "menos ");
+    if (units_in[UNIT_IDX_HR])
+        pos += snprintf(buf + pos, sizeof(buf) - pos, "%lu %s ", units_in[UNIT_IDX_HR],
+                        unit_name_es(UNIT_HOUR, (long)units_in[UNIT_IDX_HR]));
+    if (units_in[UNIT_IDX_MIN])
+        pos += snprintf(buf + pos, sizeof(buf) - pos, "%lu %s ", units_in[UNIT_IDX_MIN],
+                        unit_name_es(UNIT_MIN, (long)units_in[UNIT_IDX_MIN]));
+    if (units_in[UNIT_IDX_SEC])
+        pos += snprintf(buf + pos, sizeof(buf) - pos, "%lu %s ", units_in[UNIT_IDX_SEC],
+                        unit_name_es(UNIT_SEC, (long)units_in[UNIT_IDX_SEC]));
+    if (units_in[UNIT_IDX_MS])
+        pos += snprintf(buf + pos, sizeof(buf) - pos, "%lu %s ", units_in[UNIT_IDX_MS],
+                        unit_name_es(UNIT_MS, (long)units_in[UNIT_IDX_MS]));
+    return talk_text(buf, enqueue);
+}
+
+int talk_spell(const char *spell, bool enqueue)
+{
+    if (!spell || !*spell)
+        return 0;
+    ucschar_t c1 = 0;
+    const char *rest = utf8decode(spell, &c1);
+    if (c1 && *rest == '\0')
+    {
+        if (c1 >= 'A' && c1 <= 'Z')
+            return talk_id(VOICE_CHAR_A + c1 - 'A', enqueue);
+        if (c1 >= 'a' && c1 <= 'z')
+            return talk_id(VOICE_CHAR_A + c1 - 'a', enqueue);
+        if (c1 >= '0' && c1 <= '9')
+            return talk_id(VOICE_ZERO + c1 - '0', enqueue);
+        if (c1 == '-') return talk_id(VOICE_MINUS, enqueue);
+        if (c1 == '+') return talk_id(VOICE_PLUS, enqueue);
+        if (c1 == '.') return talk_id(VOICE_DOT, enqueue);
+        if (c1 == ' ') return talk_id(VOICE_BLANK, enqueue);
+        if (c1 == '/' || c1 == PATH_SEPCH) return talk_id(VOICE_CHAR_SLASH, enqueue);
+        if (c1 == 0x00F1 || c1 == 0x00D1) return talk_text("eñe", enqueue);
+    }
+    return talk_text(spell, enqueue);
+}
+
+int talk_file(const char *root, const char *dir, const char *file,
+              const char *ext, const long *prefix_ids, bool enqueue)
+{
+    (void)root; (void)dir; (void)file; (void)ext; (void)prefix_ids; (void)enqueue;
+    return 0;
+}
+
+int talk_file_or_spell(const char *dirname, const char *filename,
+                       const long *prefix_ids, bool enqueue)
+{
+    (void)dirname;
+    if (global_settings.talk_file == TALK_SPEAK_OFF)
+        return 0;
+    if (prefix_ids)
+    {
+        talk_idarray(prefix_ids, enqueue);
+        enqueue = true;
+    }
+    const char *base;
+    size_t len = path_basename(filename, &base);
+    char buf[128];
+    if (len >= sizeof(buf)) len = sizeof(buf) - 1;
+    memcpy(buf, base, len);
+    buf[len] = '\0';
+    if (!global_settings.talk_filetype)
+    {
+        char *dot = strrchr(buf, '.');
+        if (dot && dot > buf)
+            *dot = '\0';
+    }
+    return talk_text(buf, enqueue);
+}
+
+#ifdef HAVE_MULTIVOLUME
+int talk_volume_id(int volume)
+{
+    if (volume == -1)
+        return 0;
+    int drive = volume_drive(volume);
+    talk_id(drive ? LANG_DISK_NAME_MMC : LANG_DISK_NAME_INTERNAL, true);
+    talk_number(volume, true);
+    return 1;
+}
+#endif
+
+int talk_dir_or_spell(const char *dirname, const long *prefix_ids, bool enqueue)
+{
+    if (global_settings.talk_dir == TALK_SPEAK_OFF)
+        return 0;
+    if (prefix_ids)
+    {
+        talk_idarray(prefix_ids, enqueue);
+        enqueue = true;
+    }
+    const char *base;
+    size_t len = path_basename(dirname, &base);
+    char buf[128];
+    if (len >= sizeof(buf)) len = sizeof(buf) - 1;
+    memcpy(buf, base, len);
+    buf[len] = '\0';
+    return talk_text(buf, enqueue);
+}
+
+int talk_fullpath(const char *path, bool enqueue)
+{
+    if (!path || !*path)
+        return 0;
+    return talk_text(path, enqueue);
+}
+
+void talk_setting(const void *global_settings_variable)
+{
+    const struct settings_list *setting;
+    if (!global_settings.talk_menu)
+        return;
+    setting = find_setting(global_settings_variable);
+    if (setting && setting->lang_id)
+        talk_id(setting->lang_id, false);
+}
+
+void talk_date(const struct tm *tm, bool enqueue)
+{
+    char buf[96];
+    const char *month = (tm->tm_mon >= 0 && tm->tm_mon < 12)
+                      ? (const char *)str(LANG_MONTH_JANUARY + tm->tm_mon)
+                      : "";
+    snprintf(buf, sizeof(buf), "%d de %s de %d",
+             tm->tm_mday, month ? month : "", 1900 + tm->tm_year);
+    talk_text(buf, enqueue);
+}
+
+void talk_time(const struct tm *tm, bool enqueue)
+{
+    char buf[64];
+    if (global_settings.timeformat == 1)
+    {
+        int h = tm->tm_hour;
+        const char *ampm = (h >= 12) ? "pe eme" : "a eme";
+        h %= 12;
+        if (h == 0) h = 12;
+        if (tm->tm_min == 0)
+            snprintf(buf, sizeof(buf), "%d en punto %s", h, ampm);
+        else
+            snprintf(buf, sizeof(buf), "%d y %d %s", h, tm->tm_min, ampm);
+    }
+    else
+    {
+        if (tm->tm_min == 0)
+            snprintf(buf, sizeof(buf), "%d horas", tm->tm_hour);
+        else
+            snprintf(buf, sizeof(buf), "%d y %d", tm->tm_hour, tm->tm_min);
+    }
+    talk_text(buf, enqueue);
+}
+
+bool talk_get_debug_data(struct talk_debug_data *data)
+{
+    memset(data, 0, sizeof(*data));
+    data->status = TALK_STATUS_OK;
+    strmemccpy(data->voicefile, "genny-es", sizeof(data->voicefile));
+    return genny_initialized;
+}
+
+#else /* !HAVE_GENNY_TTS */
+
 /***************** Functional Macros *****************/
 
 #define QUEUE_LEVEL ((queue_write - queue_read) & QUEUE_MASK)
@@ -89,6 +594,7 @@ struct voicefile_header /* file format of our voice file */
 
 /***************** Globals *****************/
 
+#ifndef MAX_CLIP_BUFFER_SIZE
 #if MEMORYSIZE <= 8
 /* On low memory swcodec targets the entire voice file wouldn't fit in memory
  * together with codecs, so we load clips each time they are accessed. */
@@ -96,12 +602,20 @@ struct voicefile_header /* file format of our voice file */
 /* 70+ clips should fit into 100k */
 #define MAX_CLIP_BUFFER_SIZE (100000)
 #endif
+#elif MEMORYSIZE <= 8
+#define TALK_PROGRESSIVE_LOAD
+#endif
 
 #ifndef MAX_CLIP_BUFFER_SIZE
 /* 1GB should be enough for everybody; will be capped to voicefile size */
 #define MAX_CLIP_BUFFER_SIZE (1<<30)
 #endif
+#ifndef THUMBNAIL_RESERVE
 #define THUMBNAIL_RESERVE (50000)
+#endif
+#ifndef VOICE_MEM_RESERVE
+#define VOICE_MEM_RESERVE (64<<10)
+#endif
 #define NULL_TERMINATED ((size_t)-1)
 /* Multiple thumbnails can be loaded back-to-back in this buffer. */
 static volatile int thumbnail_buf_used SHAREDBSS_ATTR; /* length of data in
@@ -210,7 +724,9 @@ static int shrink_callback(int handle, unsigned hints, void *start, size_t old_s
 {
     (void)start;(void)old_size;
     int *h;
-#if (MAX_CLIP_BUFFER_SIZE < (MEMORYSIZE<<20) || (MEMORYSIZE > 2))
+#ifdef TARGET_AUDIO_BUFFER_CAP
+    if (give_buffer_away)
+#elif (MAX_CLIP_BUFFER_SIZE < (MEMORYSIZE<<20) || (MEMORYSIZE > 2))
     /* on low-mem and when the voice buffer size is not limited (i.e.
      * on 2MB HWCODEC) we effectively own the entire buffer because
      * the voicefile takes up all RAM. This blocks other Rockbox parts
@@ -618,11 +1134,15 @@ static bool load_voicefile_data(int fd)
      * other allocs succeed without disabling voice which would require
      * reloading the voice from disk (as we do not shrink our buffer when
      * other code attempts new allocs these would fail) */
-    size_t metadata_alloc_size;
-    ssize_t cap = MIN(MAX_CLIP_BUFFER_SIZE, audio_buffer_available() - (64<<10));
-    if (UNLIKELY(cap < 0))
+    size_t metadata_alloc_size = max_clips * sizeof(struct clip_cache_metadata);
+    ssize_t avail = (ssize_t)audio_buffer_available() - (ssize_t)VOICE_MEM_RESERVE;
+    ssize_t cap = MIN((ssize_t)MAX_CLIP_BUFFER_SIZE, avail);
+    if (UNLIKELY(cap < (ssize_t)(metadata_alloc_size + 4096)))
     {
         logf("Not enough memory for voice. Disabling...\n");
+        index_handle = core_free(index_handle);
+        talk_handle = core_free(talk_handle);
+        metadata_table_handle = 0;
         talk_status = TALK_STATUS_ERR_OOM;
         return false;
     }
@@ -633,13 +1153,20 @@ static bool load_voicefile_data(int fd)
      * re-create the clip buffer to ensure clip_ctx is up-to-date */
     talk_handle = core_free(talk_handle);
     if (!create_clip_buffer(voicebuf_size))
+    {
+        index_handle = core_free(index_handle);
+        metadata_table_handle = 0;
+        talk_status = TALK_STATUS_ERR_OOM;
         return false;
+    }
 
     /* the first alloc is the clip metadata table */
-    metadata_alloc_size = max_clips * sizeof(struct clip_cache_metadata);
     metadata_table_handle = buflib_alloc(&clip_ctx, metadata_alloc_size);
     if (metadata_table_handle <= 0)
     {
+        talk_handle = core_free(talk_handle);
+        index_handle = core_free(index_handle);
+        metadata_table_handle = 0;
         talk_status = TALK_STATUS_ERR_OOM;
         return false;
     }
@@ -1009,6 +1536,16 @@ void talk_buffer_set_policy(int policy)
     }
 #else
     give_buffer_away = (policy == TALK_BUFFER_LOOSE);
+#endif
+#ifdef TARGET_AUDIO_BUFFER_CAP
+    if (give_buffer_away)
+    {
+        talk_force_shutup();
+        mutex_lock(&read_buffer_mutex);
+        talk_handle = core_free(talk_handle);
+        index_handle = core_free(index_handle);
+        mutex_unlock(&read_buffer_mutex);
+    }
 #endif
 }
 
@@ -1768,3 +2305,4 @@ bool talk_get_debug_data(struct talk_debug_data *data)
 
     return true;
 }
+#endif /* HAVE_GENNY_TTS */

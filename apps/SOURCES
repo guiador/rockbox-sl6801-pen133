@@ -73,6 +73,9 @@ status.c
 cuesheet.c
 #ifndef HAVE_NO_VOICE
 talk.c
+#ifdef HAVE_GENNY_TTS
+genny_tts.c
+#endif
 #endif
 tree.c
 #ifdef HAVE_TAGCACHE

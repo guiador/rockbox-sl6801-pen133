@@ -957,6 +957,12 @@ struct user_settings
 #if defined(HAVE_GENERAL_PURPOSE_LED)
     bool use_led_indicators;
 #endif
+#ifdef HAVE_GENNY_TTS
+    int tts_rate;
+    int tts_pitch;
+    int tts_voice;
+    bool tts_seseo;
+#endif
 };
 
 /* global settings */

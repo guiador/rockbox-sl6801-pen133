@@ -86,7 +86,13 @@ extern volatile uint8_t yp3_pmu_events30;
 /* 0x11: trim from the efuse bank ; not written by us. */
 #define PMU_REG_11              0x11
 
-/* 0x17: charger control; bit 2 = charging enabled . */
+/* 0x13..0x17: charger configuration and enable (bit 2 of 0x17 = charge enable,
+ * bit 6 of 0x16 = CC enable). */
+#define PMU_REG_13              0x13    /* charger config */
+#define PMU_REG_14              0x14    /* charger CV / precharge thresholds */
+#define PMU_REG_15              0x15    /* charger termination / timer */
+#define PMU_REG_16              0x16    /* charger current & CC enable (bit 6) */
+#define PMU16_CC_ENABLE         0x40
 #define PMU_REG_CHARGE          0x17
 #define PMU17_CHARGE_ENABLE     0x04
 
@@ -175,6 +181,7 @@ extern volatile uint8_t yp3_pmu_events30;
  * PMU_REG_BATTERY, clear it). Bit 0 is charger config
  * set before Rockbox runs; other bits unknown. */
 #define PMU_REG_47              0x47
+#define PMU47_CHARGER_EN        0x01
 #define PMU47_BATTERY_MEASURE   0x10
 
 #endif

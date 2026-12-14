@@ -415,7 +415,14 @@ while(<LANG>) {
                     # should use for this phrase. Voice-only strings are
                     # separated.
 
-                    if($idstr =~ /^VOICE/) {
+                    if($english && defined($idmap[$user]{$idstr})) {
+                        $idnum = $idmap[$user]{$idstr};
+                        if($idstr =~ /^VOICE/) {
+                            $voiceid[$user] = $idnum + 1 if ($idnum + 1 > $voiceid[$user]);
+                        } else {
+                            $idcount[$user] = $idnum + 1 if ($idnum + 1 > $idcount[$user]);
+                        }
+                    } elsif($idstr =~ /^VOICE/) {
                         $idnum = $voiceid[$user]++;
                     } else {
                         $idnum = $idcount[$user]++;
@@ -485,6 +492,8 @@ if($prefix) {
    # get header file name
    $headername = "$prefix/lang.h";
    $headername =~ s/(.*\/)*//;
+   my $enumheader = "${prefix}_enum.h";
+   $enumheader =~ s/(.*\/)*//;
 
     print HFILE_CORE <<MOO
 /* This file was automatically generated using genlang */
@@ -506,7 +515,7 @@ extern unsigned char *language_strings[];
 extern const unsigned char core_language_builtin[];
 #endif
 
-#include "${prefix}_enum.h"
+#include "$enumheader"
 
 MOO
     ;

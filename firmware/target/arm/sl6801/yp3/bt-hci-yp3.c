@@ -786,14 +786,24 @@ void bt_hci_install_cmd_hooks(void)
 /* ======================================================================
  * bt_drv_* HAL (firmware/export/bt_drv.h).
  * ====================================================================== */
+static const char *drv_last_err = "";
+
+const char *bt_drv_last_error(void)
+{
+    return drv_last_err;
+}
+
 bool bt_drv_open(bt_drv_recv_fn recv)
 {
+    drv_last_err = "ok";
     bt_recv = recv;
     if (!bt_rf_yp3_init()) {           /* clocks, RF tables, calibration */
+        drv_last_err = bt_rf_yp3_last_error();
         bt_recv = NULL;
         return false;
     }
     if (!bt_ctrl_yp3_start()) {
+        drv_last_err = bt_ctrl_yp3_last_error();
         bt_rf_yp3_off();
         bt_recv = NULL;
         return false;

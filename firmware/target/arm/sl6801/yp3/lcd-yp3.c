@@ -95,9 +95,8 @@
                                    RGB/BGR) */
 #define DCS_PIXEL_FORMAT 0x3au  /* data 0x05 = 16 bits/pixel */
 #define DCS_TEAR_SCANLINE 0x44u
-/* MADCTL 0xc0: row and column order reversed (DCS bits MY|MX), i.e. the
- * image turned 180 degrees. */
-#define MADCTL_FINAL    0xc0u
+/* MADCTL 0x08: BGR color order, normal scan orientation (from pen133_2.0.65). */
+#define MADCTL_FINAL    0x08u
 /* GalaxyCore commands. GC9106 datasheet: FEh/EFh = "Inter Register
  * Enable 1/2". `fe fe ef` is sent at the start of the init (standard
  * DCS commands such as 21/36/3a and 10/11 still follow, so it is not a
@@ -134,10 +133,9 @@
 #define COUNTER_TICKS_PER_MS 1000u
 #define PUSH_POLLS      10000u   /* status polls in the pixel push */
 
-/* The 128x160 image sits at column 2, row 1 of the panel's memory, so
- * window coordinates are shifted by these. */
-#define COLUMN_OFFSET   2u
-#define ROW_OFFSET      1u
+/* pen133 ST7735S 128x160 uses (0, 0) window offsets. */
+#define COLUMN_OFFSET   0u
+#define ROW_OFFSET      0u
 
 /* Panel timing (Rockbox ticks). */
 #define PANEL_SLEEP_SETTLE (HZ * 12 / 100) /* 120 ms around sleep in/out */
@@ -313,29 +311,27 @@ static const uint32_t lcd_pins[] = {
 struct command_data {
     uint8_t command;
     uint8_t length;
-    uint8_t bytes[14];
+    uint8_t bytes[16];
 };
 
-/* GC9106 init table, sent after `fe fe ef` (panel_init); values from stock
- * firmware. lcd_command() inserts INVON before MADCTL and reorders the tail
- * (see there). The a3..b6 and f0/f1 entries
- * are GalaxyCore vendor registers; their roles are not documented here
- * (f0/f1 have the shape of gamma curves). */
+/* ST7735S init table extracted from pen133_2.0.65 (st7735s_lcd_init). */
 static const struct command_data init_data[] = {
-    {0xaf, 1, {0x80}},
-    {0xb3, 1, {0x03}},
-    {0xb6, 1, {0x11}},
-    {0xac, 1, {0x1a}},
-    {0xa3, 1, {0x11}},
-    {DCS_MADCTL, 1, {0xd0}},        /* MY|MX|ML; replaced by MADCTL_FINAL */
+    {0xb1, 3, {0x05, 0x3a, 0x3a}},
+    {0xb2, 3, {0x05, 0x3a, 0x3a}},
+    {0xb3, 6, {0x05, 0x3a, 0x3a, 0x05, 0x3a, 0x3a}},
+    {DCS_INVERT_ON, 0, {0}},
+    {0xb4, 1, {0x03}},
+    {0xc0, 3, {0x62, 0x02, 0x04}},
+    {0xc1, 1, {0xc0}},
+    {0xc2, 2, {0x0d, 0x00}},
+    {0xc3, 2, {0x8d, 0x2a}},
+    {0xc4, 2, {0x8d, 0xee}},
+    {0xc5, 1, {0x0e}},
+    {0xe0, 16, {0x10,0x0e,0x02,0x03,0x0e,0x07,0x02,0x07,
+                0x0a,0x12,0x27,0x37,0x00,0x0d,0x0e,0x10}},
+    {0xe1, 16, {0x10,0x0e,0x03,0x03,0x0f,0x06,0x02,0x08,
+                0x0a,0x13,0x26,0x36,0x00,0x0d,0x0e,0x10}},
     {DCS_PIXEL_FORMAT, 1, {0x05}},  /* 16 bits/pixel (RGB565) */
-    {0xb4, 1, {0x21}},
-    {0xf0, 14, {0x31,0x4c,0x24,0x58,0xa8,0x26,0x28,
-                 0x00,0x2c,0x0c,0x0c,0x15,0x15,0x0f}},
-    {0xf1, 14, {0x0e,0x2d,0x24,0x3e,0x99,0x12,0x13,
-                 0x00,0x0a,0x0d,0x0d,0x14,0x13,0x0f}},
-    {DCS_TEAR_ON, 1, {0x00}},       /* mode 0 */
-    {DCS_TEAR_SCANLINE, 1, {0x00}},
 };
 
 /* Progress of the tail reordering in lcd_command()/lcd_data(). */
@@ -438,74 +434,23 @@ static int lcd_data_raw(uint8_t value)
     return 0;
 }
 
-static int lcd_command(struct cold_ctx *c, uint8_t value)
-{
-    /* The init table puts 35/44 (TEAR_ON/TEAR_SCANLINE) before panel_init's
-     * fe ff 11; the byte stream sent is fe, ff, 35, 44, 11. Hold back the
-     * table's 35/44 and their data, send that stream when the table's fe
-     * arrives, then drop the table's own ff and 11. */
-    if (c->captured_tail_stage == TAIL_TEAR_ON && value == DCS_TEAR_SCANLINE) {
-        c->captured_tail_stage = TAIL_SCANLINE;
-        return 0;
-    }
-    if (c->captured_tail_stage == TAIL_SCANLINE && value == GC_INTER_REG_EN1) {
-        if (lcd_command_raw(GC_INTER_REG_EN1) || lcd_command_raw(GC_CMD_FF) ||
-            lcd_command_raw(DCS_TEAR_ON) ||
-            lcd_data_raw(c->captured_35_data) ||
-            lcd_command_raw(DCS_TEAR_SCANLINE) ||
-            lcd_data_raw(c->captured_44_data) ||
-            lcd_command_raw(DCS_SLEEP_OUT)) return 1;
-        c->captured_tail_stage = TAIL_SENT;
-        return 0;
-    }
-    if (c->captured_tail_stage == TAIL_SENT &&
-        (value == GC_CMD_FF || value == DCS_SLEEP_OUT)) {
-        if (value == DCS_SLEEP_OUT) c->captured_tail_stage = TAIL_DONE;
-        return 0;
-    }
-    if (value == DCS_TEAR_ON && c->inversion_command_sent) {
-        c->captured_tail_stage = TAIL_TEAR_ON;
-        return 0;
-    }
-    /* A standalone 0x21 goes out between A3 and 36 (this panel needs
-     * inversion on to show RGB565 values as themselves). */
-    if (value == DCS_MADCTL && !c->inversion_command_sent) {
-        if (lcd_command_raw(DCS_INVERT_ON)) return 1;
-        c->inversion_command_sent = 1;
-    }
-    return lcd_command_raw(value);
-}
-
-static int lcd_data(struct cold_ctx *c, uint8_t value)
-{
-    if (c->captured_tail_stage == TAIL_TEAR_ON) {
-        c->captured_35_data = value;
-        return 0;
-    }
-    if (c->captured_tail_stage == TAIL_SCANLINE) {
-        c->captured_44_data = value;
-        return 0;
-    }
-    return lcd_data_raw(value);
-}
-
 static int panel_init(struct cold_ctx *c)
 {
-    /* fe fe ef (inter register enable) goes out before the table. */
-    if (lcd_command(c, GC_INTER_REG_EN1) || lcd_command(c, GC_INTER_REG_EN1) ||
-        lcd_command(c, GC_INTER_REG_EN2))
+    (void)c;
+    if (lcd_command_raw(DCS_SLEEP_OUT))
+        return 1;
+    if (delay_units(120))
         return 1;
     for (unsigned i = 0; i < sizeof(init_data) / sizeof(init_data[0]); ++i) {
-        if (lcd_command(c, init_data[i].command)) return 1;
+        if (lcd_command_raw(init_data[i].command))
+            return 1;
         for (unsigned j = 0; j < init_data[i].length; ++j)
-            if (lcd_data(c, init_data[i].bytes[j])) return 1;
+            if (lcd_data_raw(init_data[i].bytes[j]))
+                return 1;
     }
-    if (lcd_command(c, GC_INTER_REG_EN1) || lcd_command(c, GC_CMD_FF) ||
-        lcd_command(c, DCS_SLEEP_OUT))
+    if (lcd_command_raw(DCS_MADCTL) || lcd_data_raw(MADCTL_FINAL))
         return 1;
-    /* The panel needs 120 ms after sleep-out. */
-    if (delay_units(120)) return 1;
-    if (lcd_command(c, DCS_DISPLAY_ON) || lcd_command(c, DCS_MEMORY_WRITE))
+    if (lcd_command_raw(DCS_DISPLAY_ON) || lcd_command_raw(DCS_MEMORY_WRITE))
         return 1;
     return 0;
 }
@@ -513,19 +458,16 @@ static int panel_init(struct cold_ctx *c)
 /* Reset pulse and the full init table: from any panel state. */
 static int panel_restart(struct cold_ctx *c)
 {
-    /* Panel reset pulse (low = reset): high 10, low 10, high 50 ms, then
+    /* Panel reset pulse (low = reset): high 10, low 10, high 120 ms, then
      * the init. */
     yp3_pin_write(PIN_OWNER_LCD, PIN_LCD_RESET, true);
     if (delay_units(10)) return 1;
     yp3_pin_write(PIN_OWNER_LCD, PIN_LCD_RESET, false);
     if (delay_units(10)) return 1;
     yp3_pin_write(PIN_OWNER_LCD, PIN_LCD_RESET, true);
-    if (delay_units(50)) return 1;
+    if (delay_units(120)) return 1;
 
-    if (panel_init(c)) return 1;
-    /* Final standalone 36=c0 orientation. */
-    if (lcd_command_raw(DCS_MADCTL) || lcd_data_raw(MADCTL_FINAL)) return 1;
-    return 0;
+    return panel_init(c);
 }
 
 /* Controller config with the YP3 board values: mode 0, all mode-0 fields
@@ -623,12 +565,10 @@ static bool lcd_inverted;       /* lcd_set_invert_display, kept for wakes */
 static bool lcd_on = true;
 static long lcd_slept_tick;
 
-/* One command after `fe ef` (inter register enable 1/2), then `fe ff`. */
+/* ST7735S sleep/wake uses plain DCS commands. */
 static int panel_page_command(uint8_t command)
 {
-    return push_command(GC_INTER_REG_EN1) || push_command(GC_INTER_REG_EN2) ||
-           push_command(command) ||
-           push_command(GC_INTER_REG_EN1) || push_command(GC_CMD_FF);
+    return push_command(command);
 }
 
 void lcd_enable(bool on)

@@ -38,55 +38,23 @@
 
 static int set_duty(unsigned percent, uint32_t poll_budget)
 {
-    for (uint32_t i = 0; i < poll_budget; ++i) {
-        if (!(REG(PWM3_CONTROL) & PWM_CTRL_BUSY)) {
-            REG(PWM3_COMPARE) =
-                (PWM3_PERIOD << 16) | (percent * PWM3_PER_PERCENT);
-            return 0;
-        }
-    }
-    return -1;
+    (void)poll_budget;
+    /* pen133 uses GPIO1.17 (MUX_1) high/low for backlight enable. */
+    yp3_pin_config(PIN_OWNER_BACKLIGHT,
+                   percent > 0 ? PIN_BL_1_17_ON : PIN_BL_1_17_OFF);
+    return 0;
 }
 
 int yp3_backlight_cold_setup(void)
 {
-    /* Only the source/enable bits of selector 0x27 may change below; the
-     * other bits are checked again after the gate is up. */
-    const uint32_t other_bits = REG(CLK_SEL_27) & ~SELECTOR27_BITS;
-
-    if (REG(PWM3_CONTROL) & PWM_CTRL_BUSY)
-        return -1;
-
-    yp3_pin_config(PIN_OWNER_BACKLIGHT, PIN_BACKLIGHT_PWM);
-
-    if (!sl6801_clock_gate_enable(CLK_GATE_ID_PWM))
-        return -1;
-
-    uint32_t selector = REG(CLK_SEL_27);
-    if ((selector & ~SELECTOR27_BITS) != other_bits)
-        return -1;
-    if (selector & SELECTOR27_SOURCE) {
-        selector &= ~SELECTOR27_SOURCE; /* source 10 */
-        REG(CLK_SEL_27) = selector;
-    }
-    if (!(selector & CLK_SEL_ENABLE)) {
-        selector |= CLK_SEL_ENABLE;
-        REG(CLK_SEL_27) = selector;
-    }
-
-    /* Write bit 6 alone, then OR the setting. */
-    REG(PWM3_CONTROL) = PWM_CTRL_BIT6;
-    REG(PWM3_CONTROL) = REG(PWM3_CONTROL) | PWM3_SETUP;
-
-    return set_duty(COLD_DUTY_PERCENT, POLL_MAX);
+    yp3_pin_config(PIN_OWNER_BACKLIGHT, PIN_BL_1_17_ON);
+    return 0;
 }
 
 static int backlight_set_checked(int brightness)
 {
     if (brightness < 0 || brightness > 100 || !yp3_lcd_ready())
         return -1;
-    if (!(REG(PWM3_CONTROL) & PWM_CTRL_ENABLE))
-        return -1; /* channel disabled */
     return set_duty((unsigned)brightness, POLL_MAX);
 }
 

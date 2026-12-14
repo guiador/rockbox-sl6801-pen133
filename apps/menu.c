@@ -295,6 +295,7 @@ static int talk_menu_item(int selected_item, void *data)
                 talk_setting(menu->submenus[sel]->variable);
             else
             {
+                const unsigned char *raw_str = NULL;
                 if (menu->submenus[sel]->flags&(MENU_DYNAMIC_DESC))
                 {
                     int (*list_speak_item)(int selected_item, void * data)
@@ -312,12 +313,20 @@ static int talk_menu_item(int selected_item, void *data)
                                     menu_get_name_and_icon->
                                     list_get_name_data, buffer, sizeof(buffer));
                         id = P2ID(str);
+                        raw_str = (const unsigned char *)str;
                     }
                 }
                 else
-                    id = P2ID(menu->submenus[sel]->callback_and_desc->desc);
+                {
+                    raw_str = menu->submenus[sel]->callback_and_desc->desc;
+                    id = P2ID(raw_str);
+                }
                 if (id != -1)
                     talk_id(id,false);
+#ifdef HAVE_GENNY_TTS
+                else if (raw_str && *raw_str && P2ID(raw_str) == -1)
+                    talk_text((const char *)raw_str, false);
+#endif
             }
         }
         else if(((menu->flags&MENU_TYPE_MASK) == MT_RETURN_ID))
@@ -329,6 +338,10 @@ static int talk_menu_item(int selected_item, void *data)
                 id = P2ID(s);
                 if (id != -1)
                     talk_id(id,false);
+#ifdef HAVE_GENNY_TTS
+                else if (s && *s)
+                    talk_text((const char *)s, false);
+#endif
             }
         }
         return 0;

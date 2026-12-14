@@ -83,7 +83,9 @@ MEMORY
     F(librbcodec.a, afr.o, afr_reduce_process) \
     F(librbcodec.a, compressor.o, compressor_process) \
     F(librbcodec.a, pbe.o, pbe_process) \
-    F(librbcodec.a, eq.o, eq_process)
+    F(librbcodec.a, eq.o, eq_process) \
+    F(librbcodec.a, dsp_core.o, dsp_process) \
+    F(librbcodec.a, resample.o, resample_process)
 #define SRAM_OBJECT(archive, member, function) *archive:member
 #define SRAM_FUNCTION(archive, member, function) \
         __sram_##function##_begin = .; \
@@ -109,18 +111,22 @@ SECTIONS
     .text :
     {
         loadaddress = .;
-#if defined(YP3_RECOVERY_WATCHDOG)
         KEEP(*(.init.yp3_stock_stub));
         __yp3_early_code_begin = .;
+#if defined(YP3_RECOVERY_WATCHDOG)
         KEEP(*(.init.yp3_early_recovery_entry));
         KEEP(*(.init.yp3_early_recovery));
         KEEP(*(.init.yp3_recovery_tail));
-        __yp3_early_code_end = .;
 #endif
+        __yp3_early_code_end = .;
         KEEP(*(.init*));
         /* the objects of SRAM_FUNCTIONS: their code goes to .data and
          * .text_rest (an input section goes to its first match) */
+#ifndef HAVE_GENNY_TTS
+        *(EXCLUDE_FILE(SRAM_FUNCTIONS(SRAM_OBJECT) *libspeex-voice.a:filters.o *libspeex-voice.a:ltp.o *libspeex-voice.a:cb_search.o *libspeex-voice.a:nb_celp.o *libspeex-voice.a:sb_celp.o *libspeex-voice.a:lsp.o *libspeex-voice.a:quant_lsp.o *libspeex-voice.a:bits.o) .text* .rodata* .glue_7*);
+#else
         *(EXCLUDE_FILE(SRAM_FUNCTIONS(SRAM_OBJECT)) .text* .rodata* .glue_7*);
+#endif
         *(.yp3_hal_provider_extra*);
         . = ALIGN(4);
     } > FLASH :text
@@ -144,6 +150,18 @@ SECTIONS
         /* ICODE_ATTR code (SD read core): runs from SRAM, copied by crt0. */
         *(.icode*);
         SRAM_FUNCTIONS(SRAM_FUNCTION)
+#ifndef HAVE_GENNY_TTS
+        __sram_speex_begin = .;
+        *libspeex-voice.a:filters.o(.text* .rodata*)
+        *libspeex-voice.a:ltp.o(.text* .rodata*)
+        *libspeex-voice.a:cb_search.o(.text* .rodata*)
+        *libspeex-voice.a:nb_celp.o(.text* .rodata*)
+        *libspeex-voice.a:sb_celp.o(.text* .rodata*)
+        *libspeex-voice.a:lsp.o(.text* .rodata*)
+        *libspeex-voice.a:quant_lsp.o(.text* .rodata*)
+        *libspeex-voice.a:bits.o(.text* .rodata*)
+        __sram_speex_end = .;
+#endif
         . = ALIGN(4);
         _dataend = .;
     } > RAM AT> FLASH
@@ -238,3 +256,6 @@ ASSERT(__yp3_fault_noinit_end - __yp3_fault_noinit_begin == 128,
        "fault record ABI changed");
 ASSERT((__yp3_fault_emergency_stack_begin & 7) == 0, "fault stack alignment");
 SRAM_FUNCTIONS(SRAM_CHECK)
+#ifndef HAVE_GENNY_TTS
+ASSERT(__sram_speex_end > __sram_speex_begin, "speex hot code missing from SRAM")
+#endif

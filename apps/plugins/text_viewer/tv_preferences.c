@@ -116,8 +116,12 @@ void tv_set_default_preferences(struct tv_preferences *p)
     p->night_mode  = false;
     p->narrow_mode = NM_PAGE;
     p->indent_spaces = 2;
-    /* Set codepage to system default */
+    /* Set codepage to UTF-8 on Genny-ES builds so Spanish accents read cleanly */
+#ifdef HAVE_GENNY_TTS
+    p->encoding = UTF_8;
+#else
     p->encoding = rb->global_settings->default_codepage;
+#endif
     p->file_name[0] = '\0';
 }
 

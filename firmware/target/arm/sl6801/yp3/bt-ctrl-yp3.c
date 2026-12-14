@@ -187,6 +187,12 @@ static uint32_t bt_irq_bits[BT_ST_COUNTED];
 static bool ke_trace;                /* "bt ctrl trace on|off" */
 #endif
 static bool bt_running;
+static const char *ctrl_last_err = "";
+
+const char *bt_ctrl_yp3_last_error(void)
+{
+    return ctrl_last_err;
+}
 
 /* ke_malloc arena. The ROM's own heap overlaps the Rockbox image (a 144 KiB
  * alloc landed at 0x83a090, measured), so the kernel gets its own first-fit
@@ -1411,11 +1417,14 @@ bool bt_ctrl_yp3_start(void)
      * (gate 34, selector 0x1d); touching them with the clocks off stalls the
      * bus. Turn them on first (RF calibration is separate, in bt_rf_yp3_init
      * / bt_drv_open) and fail cleanly if a gate does not acknowledge. */
+    ctrl_last_err = "ok";
     if (!bt_yp3_clocks_on()) {
+        ctrl_last_err = "ctrl relojes";
         dev_log("bt ctrl: BT clocks did not come up");
         return false;
     }
     if (!ke_arena_open()) {
+        ctrl_last_err = "ctrl memoria";
         dev_log("bt ctrl: no RAM for the kernel arena");
         return false;
     }
@@ -1429,6 +1438,7 @@ bool bt_ctrl_yp3_start(void)
            ++spin < BT_CORE_RESET_SPINS)
         ;
     if (spin >= BT_CORE_RESET_SPINS) {
+        ctrl_last_err = "ctrl reinicio";
         dev_log("bt ctrl: soft reset did not clear (clocks? bus?)");
         ke_arena_close();
         return false;           /* the caller gates the clocks (bt_drv_open) */

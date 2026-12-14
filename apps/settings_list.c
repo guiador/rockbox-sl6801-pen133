@@ -1747,6 +1747,33 @@ const struct settings_list settings[] = {
 #endif /* HAVE_RECORDING */
     /* voice */
     OFFON_SETTING(F_TEMPVAR, talk_menu, LANG_VOICE_MENU, true, "talk menu", NULL),
+#ifdef HAVE_GENNY_TTS
+    CHOICE_SETTING(0, talk_dir, LANG_VOICE_DIR, 2,
+                   "talk dir", off_number_spell, NULL, 3,
+                   ID2P(LANG_OFF), ID2P(LANG_VOICE_NUMBER),
+                   ID2P(LANG_VOICE_SPELL)),
+    OFFON_SETTING(F_TEMPVAR, talk_dir_clip, LANG_VOICE_DIR_TALK, false,
+                  "talk dir clip", NULL),
+    CHOICE_SETTING(0, talk_file, LANG_VOICE_FILE, 2,
+                   "talk file", off_number_spell, NULL, 3,
+                   ID2P(LANG_OFF), ID2P(LANG_VOICE_NUMBER),
+                   ID2P(LANG_VOICE_SPELL)),
+    OFFON_SETTING(F_TEMPVAR, talk_file_clip, LANG_VOICE_FILE_TALK, false,
+                  "talk file clip", NULL),
+    OFFON_SETTING(F_TEMPVAR, talk_filetype, LANG_VOICE_FILETYPE, false,
+                  "talk filetype", NULL),
+    OFFON_SETTING(F_TEMPVAR, talk_battery_level, LANG_TALK_BATTERY_LEVEL, true,
+                  "Announce Battery Level", NULL),
+    INT_SETTING(0, talk_mixer_amp, LANG_TALK_MIXER_LEVEL, 100,
+        "talk mixer level", UNIT_PERCENT, 0, 100, 5, NULL, NULL, voice_set_mixer_level),
+    INT_SETTING(0, tts_rate, LANG_SPEED, 125,
+        "tts rate", UNIT_PERCENT, 75, 250, 25, NULL, talk_preview_tts_rate_id, talk_apply_genny_cb),
+    INT_SETTING(0, tts_pitch, LANG_VOICE, 140,
+        "tts pitch", UNIT_HERTZ, 70, 260, 10, NULL, talk_preview_tts_pitch_id, talk_apply_genny_cb),
+    INT_SETTING(0, tts_voice, LANG_VOICE, 0,
+        "tts voice", UNIT_INT, 0, 3, 1, NULL, NULL, talk_apply_genny_cb),
+    OFFON_SETTING(0, tts_seseo, LANG_VOICE, true, "tts seseo", NULL),
+#else
     CHOICE_SETTING(0, talk_dir, LANG_VOICE_DIR, 0,
                    "talk dir", off_number_spell, NULL, 3,
                    ID2P(LANG_OFF), ID2P(LANG_VOICE_NUMBER),
@@ -1765,6 +1792,7 @@ const struct settings_list settings[] = {
                   "Announce Battery Level", NULL),
     INT_SETTING(0, talk_mixer_amp, LANG_TALK_MIXER_LEVEL, 100,
         "talk mixer level", UNIT_PERCENT, 0, 100, 5, NULL, NULL, voice_set_mixer_level),
+#endif
 
 #ifdef HAVE_RECORDING
      /* recording */

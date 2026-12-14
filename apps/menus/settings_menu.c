@@ -696,14 +696,19 @@ MAKE_MENU(autoresume_menu, ID2P(LANG_AUTORESUME),
 /***********************************/
 /*    VOICE MENU                   */
 #ifndef HAVE_NO_VOICE   /* voice compiled out: its settings would do nothing */
+#ifndef HAVE_GENNY_TTS
 static int talk_callback(int action,
                          const struct menu_item_ex *this_item,
                          struct gui_synclist *this_list);
+#endif
 
 MENUITEM_SETTING(talk_menu_item, &global_settings.talk_menu, NULL);
 MENUITEM_SETTING(talk_dir_item, &global_settings.talk_dir, NULL);
+#ifndef HAVE_GENNY_TTS
 MENUITEM_SETTING(talk_dir_clip_item, &global_settings.talk_dir_clip, talk_callback);
+#endif
 MENUITEM_SETTING(talk_file_item, &global_settings.talk_file, NULL);
+#ifndef HAVE_GENNY_TTS
 MENUITEM_SETTING(talk_file_clip_item, &global_settings.talk_file_clip, talk_callback);
 static int talk_callback(int action,
                          const struct menu_item_ex *this_item,
@@ -732,14 +737,106 @@ static int talk_callback(int action,
     }
     return action;
 }
+#endif /* !HAVE_GENNY_TTS */
 MENUITEM_SETTING(talk_filetype_item, &global_settings.talk_filetype, NULL);
 MENUITEM_SETTING(talk_battery_level_item,
                  &global_settings.talk_battery_level, NULL);
 MENUITEM_SETTING(talk_mixer_amp_item, &global_settings.talk_mixer_amp, NULL);
+#ifdef HAVE_GENNY_TTS
+static int tts_pitch_setting(void)
+{
+    return set_int_ex("Tono", "Hz", UNIT_HERTZ,
+                      &global_settings.tts_pitch,
+                      talk_apply_genny_cb, 10, 70, 260, NULL,
+                      talk_preview_tts_pitch_id) ? 1 : 0;
+}
+static char *tts_pitch_getname(int selected_item, void *data, char *buf, size_t len)
+{
+    (void)selected_item; (void)data;
+    snprintf(buf, len, "Tono: %d Hz", global_settings.tts_pitch);
+    return buf;
+}
+static int tts_pitch_voice(int selected_item, void *data)
+{
+    (void)selected_item; (void)data;
+    char buf[40];
+    snprintf(buf, sizeof(buf), "Tono %d hercios", global_settings.tts_pitch);
+    talk_text(buf, false);
+    return 0;
+}
+static const char * const tts_voice_names[4] = {
+    "Claro", "Hombre", "Mujer", "Robot"
+};
+static const int tts_voice_pitches[4] = { 140, 115, 205, 105 };
+static int tts_voice_cycle(void)
+{
+    int v = (global_settings.tts_voice + 1) & 3;
+    global_settings.tts_voice = v;
+    global_settings.tts_pitch = tts_voice_pitches[v];
+    talk_apply_genny_settings();
+    settings_save();
+    char buf[48];
+    snprintf(buf, sizeof(buf), "Voz %s", tts_voice_names[v]);
+    talk_text(buf, false);
+    return 0;
+}
+static char *tts_voice_getname(int selected_item, void *data, char *buf, size_t len)
+{
+    (void)selected_item; (void)data;
+    int v = global_settings.tts_voice & 3;
+    snprintf(buf, len, "Voz: %s", tts_voice_names[v]);
+    return buf;
+}
+static int tts_voice_voice(int selected_item, void *data)
+{
+    (void)selected_item; (void)data;
+    int v = global_settings.tts_voice & 3;
+    char buf[48];
+    snprintf(buf, sizeof(buf), "Voz %s", tts_voice_names[v]);
+    talk_text(buf, false);
+    return 0;
+}
+static int tts_seseo_toggle(void)
+{
+    global_settings.tts_seseo = !global_settings.tts_seseo;
+    talk_apply_genny_settings();
+    settings_save();
+    talk_text(global_settings.tts_seseo ? "Acento seseo, cielo y zapato"
+                                        : "Acento castellano, cielo y zapato",
+              false);
+    return 0;
+}
+static char *tts_seseo_getname(int selected_item, void *data, char *buf, size_t len)
+{
+    (void)selected_item; (void)data;
+    snprintf(buf, len, "Acento: %s",
+             global_settings.tts_seseo ? "Seseo" : "Castellano");
+    return buf;
+}
+static int tts_seseo_voice(int selected_item, void *data)
+{
+    (void)selected_item; (void)data;
+    talk_text(global_settings.tts_seseo ? "Acento seseo" : "Acento castellano",
+              false);
+    return 0;
+}
+MENUITEM_SETTING(tts_rate_item, &global_settings.tts_rate, NULL);
+MENUITEM_FUNCTION_DYNTEXT(tts_pitch_item, 0, tts_pitch_setting,
+                          tts_pitch_getname, tts_pitch_voice, NULL, NULL, Icon_NOICON);
+MENUITEM_FUNCTION_DYNTEXT(tts_voice_item, 0, tts_voice_cycle,
+                          tts_voice_getname, tts_voice_voice, NULL, NULL, Icon_NOICON);
+MENUITEM_FUNCTION_DYNTEXT(tts_seseo_item, 0, tts_seseo_toggle,
+                          tts_seseo_getname, tts_seseo_voice, NULL, NULL, Icon_NOICON);
+MAKE_MENU(voice_settings_menu, ID2P(LANG_VOICE), 0, Icon_Voice,
+          &talk_menu_item, &tts_rate_item, &tts_pitch_item, &tts_voice_item,
+          &tts_seseo_item, &talk_dir_item, &talk_file_item, &talk_filetype_item,
+          &talk_battery_level_item, &talk_mixer_amp_item);
+#else
 MAKE_MENU(voice_settings_menu, ID2P(LANG_VOICE), 0, Icon_Voice,
           &talk_menu_item, &talk_dir_item, &talk_dir_clip_item,
           &talk_file_item, &talk_file_clip_item, &talk_filetype_item,
           &talk_battery_level_item, &talk_mixer_amp_item);
+#endif
 #endif /* !HAVE_NO_VOICE */
 /*    VOICE MENU                   */
 /***********************************/

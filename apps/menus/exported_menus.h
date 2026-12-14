@@ -47,6 +47,10 @@ extern const struct menu_item_ex
 extern const struct menu_item_ex
         bluetooth_menu;             /* bluetooth_menu.c */
 #endif
+#ifndef HAVE_NO_VOICE
+extern const struct menu_item_ex
+        voice_settings_menu;        /* settings_menu.c  */
+#endif
 
 struct browse_folder_info {
     const char* dir;

@@ -134,15 +134,26 @@
 #define PIN_MIC_1_15        YP3_PIN(1, 15, MUX_ANALOG, 0, DIR_0, PULL_NONE)
 
 #define PIN_BACKLIGHT_PWM   YP3_PIN(1, 17, MUX_ALT5, 0, DIR_0, PULL_NONE)
+/* pen133 backlight is on GPIO1.17 (MUX_1); GPIO1.19 (MUX_1) is the 3.5 mm
+ * headphone switch (ear_channel: low = enabled/unmuted, high = muted). */
+#define PIN_BL_1_17_ON      YP3_PIN(1, 17, MUX_1, 1, DIR_0, PULL_NONE)
+#define PIN_BL_1_17_OFF     YP3_PIN(1, 17, MUX_1, 0, DIR_0, PULL_NONE)
+#define PIN_EAR_EN          YP3_PIN(1, 19, MUX_1, 0, DIR_0, PULL_NONE)
+#define PIN_EAR_MUTE        YP3_PIN(1, 19, MUX_1, 1, DIR_0, PULL_NONE)
 /* Speaker amplifier enable (observed: pull code 0xb = speaker on, no pull
  * = off; mux 0, latch low). */
 #define PIN_AMP_ON          YP3_PIN(1, 30, MUX_GPIO, 0, DIR_0, PULL_UP)
 #define PIN_AMP_OFF         YP3_PIN(1, 30, MUX_GPIO, 0, DIR_0, PULL_NONE)
 
-/* Up/Down resistor ladder into the key ADC (it also shows an SD-detect
- * level); it must also be analog during LCD bring-up (without it the
- * LCD shows coloured noise), so the LCD driver configures it too. */
+/* Resistor ladder into the key ADC (channel 1). */
 #define PIN_KEY_LADDER      YP3_PIN(3, 0, MUX_ANALOG, 0, DIR_0, PULL_NONE)
+/* pen133 direct GPIO keys (active-low with pull-up): Enter on GPIO3.11, Power on GPIO1.6. */
+#define PIN_KEY_ENTER       YP3_PIN(3, 11, MUX_GPIO, 0, DIR_0, PULL_UP)
+#define PIN_KEY_ENTER_INPUT YP3_PIN_INPUT(PIN_KEY_ENTER)
+#define PIN_KEY_ENTER_BIT   YP3_PIN_BIT(PIN_KEY_ENTER)
+#define PIN_KEY_POWER       YP3_PIN(1, 6, MUX_GPIO, 0, DIR_0, PULL_UP)
+#define PIN_KEY_POWER_INPUT YP3_PIN_INPUT(PIN_KEY_POWER)
+#define PIN_KEY_POWER_BIT   YP3_PIN_BIT(PIN_KEY_POWER)
 /* Left/Right: one pad, probed with a pull-up (Right reads low) and a
  * pull-down (Left reads high). */
 #define PIN_KEY_LR_PULLUP   YP3_PIN(3, 12, MUX_GPIO, 0, DIR_0, PULL_UP)

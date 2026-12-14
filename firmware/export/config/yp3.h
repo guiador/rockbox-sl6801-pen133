@@ -122,25 +122,10 @@
 #define USB_STORAGE_ALLOC_HARD
 #endif
 #define CONFIG_RTC RTC_SL6801
-/* RDA5807 (0x5808) on I2C (fmradio-i2c-yp3.c) */
-#define CONFIG_TUNER RDA5802
-/* 12 MHz reference (CLK_MODE 001): fmradio-i2c-yp3.c */
-#define RDA5802_POWERCFG_INIT   0xC411
-/* Antenna on LNAP (LNA_PORT_SEL 10, LNA_ICSEL 10), keeping Rockbox's seek threshold and full volume. */
-#define RDA5802_SYSCONFIG2_INIT 0x86AF
-/* RDS/RBDS: rda5802.c polls the tuner from its own
- * thread; rds.c adds programme type, call letters, RT+ artist/title and a
- * confirmed clock time (HAVE_RDS_EXTENDED). */
-#define HAVE_RDS_CAP
-#define CONFIG_RDS (RDS_CFG_POLL | RDS_CFG_PROCESS)
-#define CONFIG_RDS_POLL_TICKS 2 /* RDSR is high ~42 ms of each 88 ms group */
-#define RDA5802_RDS
-#define HAVE_RDS_EXTENDED
-#ifndef SIMULATOR
-#define TARGET_EXTRA_THREADS 1  /* RDS thread */
-#endif
-#define INPUT_SRC_CAPS (SRC_CAP_MIC | SRC_CAP_FMRADIO)
-#define HAVE_RECORDING          /* FM via the ADC capture (capture-yp3.c) */
+/* pen133 voice recorder uses GPIO3.11 for Enter key (no RDA5802 FM tuner). */
+#define INPUT_SRC_CAPS (SRC_CAP_MIC)
+#define HAVE_RECORDING          /* Dual analog mic via ADC capture (capture-yp3.c) */
+#define HAVE_RECORDING_WITHOUT_MONITORING
 #define REC_SAMPR_CAPS SAMPR_CAP_44
 /* Pre-recording keeps encoded data in a ~60 KB buffer: ~3.7 s of MP3 at
  * 128 kbps, ~0.3 s of 44.1 kHz stereo WAV. Offering 30 s would promise
@@ -163,10 +148,8 @@
  * (or capture runs): pcm_sink_power() in pcm-yp3.c */
 #define HAVE_PCM_SINK_POWER
 #endif
-/* A game controller or keyboard as buttons (firmware/bluetooth/hid.c), with
- * its own buttons (BUTTON_PAD_*) in the keymaps and plugins: undefine to
- * build without any of it. */
-#define HAVE_BLUETOOTH_HID
+/* Gamepad/keyboard HID disabled: keep wireless audio Bluetooth only. */
+/* #define HAVE_BLUETOOTH_HID */
 #ifndef SIMULATOR
 /* The RF calibration is reused from RAM or the card (bt_drv_cal_*) */
 #define HAVE_BLUETOOTH_DRV_CAL
@@ -234,12 +217,18 @@
 #define TARGET_AUDIO_STACK_SIZE (3 * 1024)
 #define TARGET_SCROLL_STACK_SIZE (2 * 1024)
 #define HAVE_XIP_CODEPAGE_TABLES
-/* English UI for the first build; metadata keeps all codepage conversions. */
+/* Spanish is compiled directly into Flash (saves ~23 KiB SRAM) with enlarged
+ * SRAM voice clip cache for instant screen-reader response. */
 #define HAVE_BUILTIN_LANGUAGE_ONLY
-/* Disk-only database with reduced buffers. */
-#define HAVE_TAGCACHE
-#define TAGCACHE_LOWMEM
-#define HAVE_NO_VOICE /* no voice files: compile out talk/voice (frees RAM) */
+#define DEFAULT_VOICE_LANG "espanol"
+#define TARGET_MAX_LANGUAGE_SIZE (20 * 1024)
+#define MAX_CLIP_BUFFER_SIZE (36 * 1024)
+#define THUMBNAIL_RESERVE (4 * 1024)
+#define VOICE_MEM_RESERVE (4 * 1024)
+#define VOICE_FRAMES 4
+/* Database/Tagcache disabled: folder browsing is faster and saves ~8.5 KiB SRAM. */
+/* #define HAVE_TAGCACHE */
+/* #define TAGCACHE_LOWMEM */
 #define HAVE_NO_SOFTLOCK /* keymap has no key-lock action: hide its settings */
 /* Cuesheet scratch is 73 KiB; exclude this option from the initial build. */
 #define HAVE_MINIMAL_AUDIO_PROFILE
@@ -257,7 +246,7 @@
  * were below an ordinary card's root ("Dir buffer is full" on every browse,
  * user 2026-10-21). */
 #define AVERAGE_FILENAME_LENGTH     32
-#define MAX_FILES_IN_DIR_DEFAULT    256
+#define MAX_FILES_IN_DIR_DEFAULT    160
 #define MAX_FILES_IN_DIR_MAX        512
 #define MAX_FILES_IN_DIR_STEP       32
 #define MAX_FILES_IN_PLAYLIST_MIN   100
@@ -297,7 +286,7 @@
  * ring is in the codec arena's top (0.33 s) and costs no heap; codecs that
  * need the whole arena (AAC, Vorbis, Opus) get the smaller one (0.19 s) in
  * the playback block. */
-#define TARGET_PCM_BUFFER_SIZE (32 * 1024)
+#define TARGET_PCM_BUFFER_SIZE (24 * 1024)
 #define TARGET_ARENA_PCM_SIZE (56 * 1024)
 /* Vorbis, Opus, HE-AAC and WMA run from flash with their hot code in the
  * arena and need more heap than its rest: while they play, the playback
@@ -326,13 +315,13 @@
  * 128 kbps); SD DMA refills it in milliseconds. The guard (default 32 KiB)
  * also caps codec requests: a 24-bit stereo FLAC/ALAC frame of 4096 samples
  * fits; larger requests used to wait forever. */
-#define TARGET_AUDIO_BUFFER_CAP (64 * 1024)
-#define TARGET_GUARD_BUFSIZE (24 * 1024)
+#define TARGET_AUDIO_BUFFER_CAP (36 * 1024)
+#define TARGET_GUARD_BUFSIZE (12 * 1024)
 /* Smallest buffering size the playback buffer may shrink to when another
  * allocation needs heap (upstream 256 KiB, more than our whole buffer, so
  * it never shrank: USB storage's 32 KiB transfer buffer panicked with OOM
  * while playing with a theme loaded). Shrinking stops and resumes playback. */
-#define TARGET_AUDIO_BUFFER_RESERVE (TARGET_GUARD_BUFSIZE + 8 * 1024)
+#define TARGET_AUDIO_BUFFER_RESERVE (TARGET_GUARD_BUFSIZE + 4 * 1024)
 /* Glyph cache per skin font (%Fl without a count; upstream uses the UI
  * font's 250, ~12 KB for a 16 px font). Track titles rarely use more
  * distinct glyphs. Lavenia (four skin fonts) gained 4.5 KB of heap. */
@@ -360,3 +349,6 @@
 #define BOOTFILE_EXT "yp3"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
 #define BOOTDIR "/.rockbox"
+
+/* Native C fixed-point streaming Genny-ES TTS + Sonifier */
+#define HAVE_GENNY_TTS

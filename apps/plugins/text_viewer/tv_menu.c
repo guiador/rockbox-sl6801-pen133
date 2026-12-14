@@ -35,26 +35,26 @@ static struct tv_preferences new_prefs;
 
 static bool tv_horizontal_scrollbar_setting(void)
 {
-   return rb->set_bool("Horizontal Scrollbar", &new_prefs.horizontal_scrollbar);
+   return rb->set_bool("Barra horizontal", &new_prefs.horizontal_scrollbar);
 }
 
 static bool tv_horizontal_scroll_mode_setting(void)
 {
     static const struct opt_items names[] = {
-        {"Scroll by Screen", -1}, // XXX i18n
-        {"Scroll by Column", -1},
+        {"Por pantalla", -1},
+        {"Por columna", -1},
     };
 
-    return rb->set_option("Scroll Mode", &new_prefs.horizontal_scroll_mode, RB_INT,
+    return rb->set_option("Modo de desplazamiento", &new_prefs.horizontal_scroll_mode, RB_INT,
                           names, 2, NULL);
 }
 
 MENUITEM_FUNCTION(horizontal_scrollbar_item, 0, ID2P(LANG_SCROLL_BAR),
                   tv_horizontal_scrollbar_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(horizontal_scroll_mode_item, 0, "Scroll Mode", // XXX i18n
+MENUITEM_FUNCTION(horizontal_scroll_mode_item, 0, "Modo de desplazamiento",
                   tv_horizontal_scroll_mode_setting, NULL, Icon_NOICON);
 
-MAKE_MENU(horizontal_scroll_menu, "Horizontal", NULL, Icon_NOICON, // XXX i18n
+MAKE_MENU(horizontal_scroll_menu, "Horizontal", NULL, Icon_NOICON,
           &horizontal_scrollbar_item,
           &horizontal_scroll_mode_item);
 
@@ -64,50 +64,50 @@ MAKE_MENU(horizontal_scroll_menu, "Horizontal", NULL, Icon_NOICON, // XXX i18n
 
 static bool tv_vertical_scrollbar_setting(void)
 {
-    return rb->set_bool("Vertical Scrollbar", &new_prefs.vertical_scrollbar);
+    return rb->set_bool("Barra vertical", &new_prefs.vertical_scrollbar);
 }
 
 static bool tv_vertical_scroll_mode_setting(void)
 {
     static const struct opt_items names[] = {
-        {"Scroll by Page", -1}, // XXX i18n
-        {"Scroll by Line", -1},
+        {"Por página", -1},
+        {"Por línea", -1},
     };
 
-    return rb->set_option("Scroll Mode", &new_prefs.vertical_scroll_mode, RB_INT,
+    return rb->set_option("Modo de desplazamiento", &new_prefs.vertical_scroll_mode, RB_INT,
                           names, 2, NULL);
 }
 
 static bool tv_overlap_page_mode_setting(void)
 {
-    return rb->set_bool("Overlap Pages", &new_prefs.overlap_page_mode);
+    return rb->set_bool("Solapar páginas", &new_prefs.overlap_page_mode);
 }
 
 static bool tv_autoscroll_speed_setting(void)
 {
-    return rb->set_int("Auto-scroll Speed", "", UNIT_INT,
+    return rb->set_int("Velocidad automática", "", UNIT_INT,
                        &new_prefs.autoscroll_speed, NULL, 1, 1, 10, NULL);
 }
 
 static bool tv_narrow_mode_setting(void)
 {
     static const struct opt_items names[] = {
-        {"Previous/Next Page", -1}, // XXX i18n
-        {"Top/Bottom Page",    -1},
+        {"Página anterior o siguiente", -1},
+        {"Inicio o final",    -1},
     };
 
-    return rb->set_option("Left/Right Key", &new_prefs.narrow_mode, RB_INT,
+    return rb->set_option("Tecla izquierda o derecha", &new_prefs.narrow_mode, RB_INT,
                           names, 2, NULL);
 }
 
 MENUITEM_FUNCTION(vertical_scrollbar_item, 0, ID2P(LANG_SCROLL_BAR),
                   tv_vertical_scrollbar_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(vertical_scroll_mode_item, 0, "Scroll Mode",
+MENUITEM_FUNCTION(vertical_scroll_mode_item, 0, "Modo de desplazamiento",
                   tv_vertical_scroll_mode_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(overlap_page_mode_item, 0, "Overlap Pages", tv_overlap_page_mode_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(autoscroll_speed_item, 0, "Auto-Scroll Speed",
+MENUITEM_FUNCTION(overlap_page_mode_item, 0, "Solapar páginas", tv_overlap_page_mode_setting, NULL, Icon_NOICON);
+MENUITEM_FUNCTION(autoscroll_speed_item, 0, "Velocidad automática",
                   tv_autoscroll_speed_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(narrow_mode_item, 0, "Left/Right Key (Narrow mode)",
+MENUITEM_FUNCTION(narrow_mode_item, 0, "Tecla izquierda o derecha",
                   tv_narrow_mode_setting, NULL, Icon_NOICON);
 
 MAKE_MENU(vertical_scroll_menu, "Vertical", NULL, Icon_NOICON,
@@ -115,13 +115,11 @@ MAKE_MENU(vertical_scroll_menu, "Vertical", NULL, Icon_NOICON,
           &vertical_scroll_mode_item, &overlap_page_mode_item, &autoscroll_speed_item,
           &narrow_mode_item);
 
-// XXX i18n ^^^
-
 /*                      */
 /* scroll settings menu */
 /*                      */
 
-MAKE_MENU(scroll_menu, "Scroll Settings", NULL, Icon_NOICON, // XXX i18n
+MAKE_MENU(scroll_menu, "Desplazamiento", NULL, Icon_NOICON,
           &horizontal_scroll_menu, &vertical_scroll_menu);
 
 /*           */
@@ -139,7 +137,7 @@ static bool tv_encoding_setting(void)
         names[idx].voice_id = -1;
     }
 
-    return rb->set_option("Encoding", &new_prefs.encoding, RB_INT, names,
+    return rb->set_option("Codificación", &new_prefs.encoding, RB_INT, names,
                           sizeof(names) / sizeof(names[0]), NULL);
 }
 
@@ -147,10 +145,10 @@ static bool tv_word_wrap_setting(void)
 {
     static const struct opt_items names[] = {
         {STR(LANG_ON)},
-        {"Off (Chop Words)", -1}, // XXX i18n
+        {"Desactivado (cortar palabras)", -1},
     };
 
-    return rb->set_option("Word Wrap", &new_prefs.word_mode, RB_INT,
+    return rb->set_option("Ajuste de línea", &new_prefs.word_mode, RB_INT,
                           names, 2, NULL);
 }
 
@@ -158,18 +156,18 @@ static bool tv_line_mode_setting(void)
 {
     static const struct opt_items names[] = {
         {STR(LANG_NORMAL)},
-        {"Join Lines",   -1}, // XXX i18n
-        {"Expand Lines", -1},
-        {"Reflow Lines", -1},
+        {"Unir líneas",   -1},
+        {"Expandir líneas", -1},
+        {"Reajustar líneas", -1},
     };
 
-    return rb->set_option("Line Mode", &new_prefs.line_mode, RB_INT, names,
+    return rb->set_option("Modo de línea", &new_prefs.line_mode, RB_INT, names,
                           sizeof(names) / sizeof(names[0]), NULL);
 }
 
 static bool tv_windows_setting(void)
 {
-    return rb->set_int("Screens Per Page", "", UNIT_INT,
+    return rb->set_int("Pantallas por página", "", UNIT_INT,
                        &new_prefs.windows, NULL, 1, 1, 5, NULL);
 }
 
@@ -180,23 +178,23 @@ static bool tv_alignment_setting(void)
         {STR(LANG_RIGHT)},
     };
 
-    return rb->set_option("Alignment", &new_prefs.alignment, RB_INT,
+    return rb->set_option("Alineación", &new_prefs.alignment, RB_INT,
                           names , 2, NULL);
 }
 
 static bool tv_header_setting(void)
 {
-    return rb->set_bool("Show Header", &new_prefs.header_mode);
+    return rb->set_bool("Mostrar encabezado", &new_prefs.header_mode);
 }
 
 static bool tv_footer_setting(void)
 {
-    return rb->set_bool("Show Footer", &new_prefs.footer_mode);
+    return rb->set_bool("Mostrar pie", &new_prefs.footer_mode);
 }
 
 static bool tv_statusbar_setting(void)
 {
-    return rb->set_bool("Show Statusbar", &new_prefs.statusbar);
+    return rb->set_bool("Mostrar barra de estado", &new_prefs.statusbar);
 }
 
 static bool tv_font_setting(void)
@@ -230,43 +228,43 @@ static bool tv_font_setting(void)
 
 static bool tv_indent_spaces_setting(void)
 {
-    return rb->set_int("Indent Spaces", "", UNIT_INT,
+    return rb->set_int("Espacios de sangría", "", UNIT_INT,
                        &new_prefs.indent_spaces, NULL, 1, 0, 5, NULL);
 }
 
 #ifdef HAVE_LCD_COLOR
 static bool tv_night_mode_setting(void)
 {
-    return rb->set_bool("Night Mode", &new_prefs.night_mode);
+    return rb->set_bool("Modo nocturno", &new_prefs.night_mode);
 }
 #endif
 
-MENUITEM_FUNCTION(encoding_item, 0, "Encoding",
+MENUITEM_FUNCTION(encoding_item, 0, "Codificación",
                   tv_encoding_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(word_wrap_item, 0, "Word Wrap",
+MENUITEM_FUNCTION(word_wrap_item, 0, "Ajuste de línea",
                   tv_word_wrap_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(line_mode_item, 0, "Line Mode",
+MENUITEM_FUNCTION(line_mode_item, 0, "Modo de línea",
                   tv_line_mode_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(windows_item, 0, "Screens Per Page",
+MENUITEM_FUNCTION(windows_item, 0, "Pantallas por página",
                   tv_windows_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(alignment_item, 0, "Alignment",
+MENUITEM_FUNCTION(alignment_item, 0, "Alineación",
                   tv_alignment_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(header_item, 0, "Show Header",
+MENUITEM_FUNCTION(header_item, 0, "Mostrar encabezado",
                   tv_header_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(footer_item, 0, "Show Footer",
+MENUITEM_FUNCTION(footer_item, 0, "Mostrar pie",
                   tv_footer_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(statusbar_item, 0, "Show Statusbar",
+MENUITEM_FUNCTION(statusbar_item, 0, "Mostrar barra de estado",
                   tv_statusbar_setting, NULL, Icon_NOICON);
 MENUITEM_FUNCTION(font_item, 0, ID2P(LANG_CUSTOM_FONT),
                   tv_font_setting, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(indent_spaces_item, 0, "Indent Spaces",
+MENUITEM_FUNCTION(indent_spaces_item, 0, "Espacios de sangría",
                   tv_indent_spaces_setting, NULL, Icon_NOICON);
 #ifdef HAVE_LCD_COLOR
-MENUITEM_FUNCTION(night_mode_item, 0, "Night Mode",
+MENUITEM_FUNCTION(night_mode_item, 0, "Modo nocturno",
                   tv_night_mode_setting, NULL, Icon_NOICON);
 #endif
 
-MAKE_MENU(option_menu, "Viewer Options", NULL, Icon_NOICON,
+MAKE_MENU(option_menu, "Opciones del visor", NULL, Icon_NOICON,
             &encoding_item, &word_wrap_item, &line_mode_item, &windows_item,
             &alignment_item,
             &header_item, &footer_item, &font_item, &statusbar_item,
@@ -275,7 +273,6 @@ MAKE_MENU(option_menu, "Viewer Options", NULL, Icon_NOICON,
             , &night_mode_item
 #endif
             );
-// XXX finish i18n ^^^
 
 static unsigned tv_options_menu(void)
 {
@@ -291,12 +288,12 @@ unsigned tv_display_menu(void)
 {
     unsigned result = TV_MENU_RESULT_EXIT_MENU;
 
-    MENUITEM_STRINGLIST(menu, "Text Viewer", NULL,
+    MENUITEM_STRINGLIST(menu, "Visor de texto", NULL,
                         ID2P(LANG_RETURN),
-                        "Viewer Options",
+                        "Opciones del visor",
                         ID2P(LANG_PLAYBACK_CONTROL),
                         ID2P(LANG_BOOKMARK_SELECT_BOOKMARK),
-                        "Global Settings",
+                        "Ajustes globales",
                         ID2P(LANG_MENU_QUIT));
     // XXX finish i18n ^^^
 

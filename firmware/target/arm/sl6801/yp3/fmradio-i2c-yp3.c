@@ -7,6 +7,7 @@
  *   +8 tx data, +0xc rx data, +0x10 status (bit15 NACK, write 1 to clear)
  */
 #include "config.h"
+#if CONFIG_TUNER
 #include "system.h"
 #include "fmradio_i2c.h"
 #include "gpio-yp3.h"
@@ -137,3 +138,4 @@ bool tuner_powered(void)
 {
     return REG(CLK_SEL_1C) & CLK_SEL_ENABLE;
 }
+#endif /* CONFIG_TUNER */

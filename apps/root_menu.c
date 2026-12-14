@@ -550,8 +550,10 @@ MENUITEM_RETURNVALUE(file_browser, ID2P(LANG_DIR_BROWSER), GO_TO_FILEBROWSER,
 MENUITEM_RETURNVALUE(db_browser, ID2P(LANG_TAGCACHE), GO_TO_DBBROWSER,
                         NULL, Icon_Audio);
 #endif
+#if 0 /* Plugins hidden on voice-first pen133 build */
 MENUITEM_RETURNVALUE(rocks_browser, ID2P(LANG_PLUGINS), GO_TO_BROWSEPLUGINS,
                         NULL, Icon_Plugin);
+#endif
 
 static char *get_wps_item_name(int selected_item, void * data,
                                char *buffer, size_t buffer_len)
@@ -598,22 +600,18 @@ static struct menu_callback_with_desc root_menu_desc = {
         item_callback, ID2P(LANG_ROCKBOX_TITLE), Icon_Rockbox };
 
 static struct menu_table menu_table[] = {
-    /* Order here represents the default ordering */
-    { "bookmarks", &bookmarks },
+    /* Voice-first recorder ordering: Files -> Recording -> Playback -> Settings */
     { "files", &file_browser },
-#ifdef HAVE_TAGCACHE
-    { "database", &db_browser },
-#endif
-    { "wps", &wps_item },
-    { "settings", &menu_ },
 #ifdef HAVE_RECORDING
     { "recording", &rec },
 #endif
+    { "wps", &wps_item },
+    { "settings", &menu_ },
+    { "playlists", &playlists },
+    { "bookmarks", &bookmarks },
 #if CONFIG_TUNER
     { "radio", &fm },
 #endif
-    { "playlists", &playlists },
-    { "plugins", &rocks_browser },
     { "system_menu", &system_menu_ },
     { "shortcuts", &shortcut_menu },
 #ifdef HAVE_SELECT_POWER_KEY

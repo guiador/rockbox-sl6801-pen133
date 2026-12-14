@@ -24,13 +24,14 @@
 #include "tv_action.h"
 #include "tv_button.h"
 #include "tv_preferences.h"
+#include "tv_window.h"
 
 
 
 enum plugin_status plugin_start(const void* file)
 {
     int button;
-#if defined(TV_AUTOSCROLL_PRE) || defined(TV_MENU_PRE)
+#if defined(TV_AUTOSCROLL_PRE) || defined(TV_MENU_PRE) || (CONFIG_KEYPAD == YP3_PAD)
     int lastbutton = BUTTON_NONE;
 #endif
     bool autoscroll = false;
@@ -97,12 +98,26 @@ enum plugin_status plugin_start(const void* file)
                     if (res != TV_MENU_RESULT_EXIT_MENU)
                     {
                         if (res == TV_MENU_RESULT_ATTACHED_USB)
+                        {
+#ifdef HAVE_GENNY_TTS
+                            tv_stop_speech();
+#endif
                             return PLUGIN_USB_CONNECTED;
+                        }
                         else if (res == TV_MENU_RESULT_ERROR)
+                        {
+#ifdef HAVE_GENNY_TTS
+                            tv_stop_speech();
+#endif
                             return PLUGIN_ERROR;
+                        }
                         else
                             done = true;
                     }
+#ifdef HAVE_GENNY_TTS
+                    else
+                        tv_force_respeak();
+#endif
                 }
                 break;
 
@@ -115,8 +130,21 @@ enum plugin_status plugin_start(const void* file)
                 /* fallthrough */
             case TV_AUTOSCROLL2:
 #endif
+#if (CONFIG_KEYPAD == YP3_PAD) && defined(HAVE_GENNY_TTS)
+                tv_toggle_speech();
+                display_update = false;
+#else
                 autoscroll = !autoscroll;
+#endif
                 break;
+
+#if (CONFIG_KEYPAD == YP3_PAD) && defined(HAVE_GENNY_TTS)
+            case BUTTON_SELECT | BUTTON_REL:
+                if (lastbutton == BUTTON_SELECT)
+                    tv_toggle_speech();
+                display_update = false;
+                break;
+#endif
 
             case TV_SCROLL_UP:
             case TV_SCROLL_UP | BUTTON_REPEAT:
@@ -213,8 +241,19 @@ enum plugin_status plugin_start(const void* file)
             case TV_RC_QUIT:
 #endif
             case TV_QUIT:
+#if (CONFIG_KEYPAD == YP3_PAD)
+                if (button == (BUTTON_BACK | BUTTON_REL) &&
+                    lastbutton != BUTTON_BACK)
+                {
+                    display_update = false;
+                    break;
+                }
+#endif
 #ifdef TV_QUIT2
             case TV_QUIT2:
+#endif
+#ifdef HAVE_GENNY_TTS
+                tv_stop_speech();
 #endif
                 done = true;
                 break;
@@ -257,7 +296,7 @@ enum plugin_status plugin_start(const void* file)
         }
         if (button != BUTTON_NONE)
         {
-#if defined(TV_AUTOSCROLL_PRE) || defined(TV_MENU_PRE)
+#if defined(TV_AUTOSCROLL_PRE) || defined(TV_MENU_PRE) || (CONFIG_KEYPAD == YP3_PAD)
             lastbutton = button;
 #endif
             rb->yield();

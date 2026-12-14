@@ -58,6 +58,7 @@
 #include "dir.h"
 #include "errno.h"
 #include "talk.h"
+#include "voice_thread.h"
 #include "sound.h"
 #include "storage.h"
 #if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_LED == LED_REAL) \
@@ -918,6 +919,46 @@ static void recording_step_levels(int setting_id, int steps)
 
 bool recording_start_automatic = false;
 
+static void rec_tone(unsigned int freq, unsigned int ms)
+{
+#ifdef HAVE_SPEAKER
+    audio_enable_speaker(global_settings.speaker_mode);
+#endif
+    beep_play(freq, ms, 14000);
+    sleep((ms * HZ) / 1000 + HZ / 5);
+#ifdef HAVE_SPEAKER
+    audio_enable_speaker(0);
+#endif
+}
+
+static void rec_speak(int32_t id1, int32_t id2, unsigned int fallback_freq)
+{
+    int rc;
+    if (!global_settings.talk_menu)
+        return;
+    talk_disable(false);
+#ifdef HAVE_SPEAKER
+    audio_enable_speaker(global_settings.speaker_mode);
+#endif
+    rc = talk_id(id1, false);
+    if (rc == 0) {
+        if (id2 >= 0)
+            talk_id(id2, true);
+        /* Never block the recording screen on the voice: give up after
+         * 3 s (e.g. mixer reset by capture) and silence it. */
+        if (!voice_wait_tmo(3 * HZ))
+            talk_force_shutup();
+        sleep(HZ / 10);
+    } else {
+        beep_play(fallback_freq, 140, 5000);
+        sleep((140 * HZ) / 1000 + HZ / 10);
+    }
+#ifdef HAVE_SPEAKER
+    audio_enable_speaker(0);
+#endif
+    talk_disable(true);
+}
+
 bool recording_screen(bool no_source)
 {
     int button;
@@ -1018,11 +1059,21 @@ bool recording_screen(bool no_source)
     audio_enable_speaker(0);
 #endif
 
+    /* Announce while the voice buffer is still resident (recording takes
+     * the heap and evicts it). */
+    if (global_settings.talk_menu)
+        rec_speak(LANG_RECORDING, -1, 880);
+
     audio_init_recording();
 #ifdef PCMREC_LOWMEM
     if (!audio_recording_ready())
     {
+        talk_disable(false);
+#ifdef HAVE_SPEAKER
+        audio_enable_speaker(global_settings.speaker_mode);
+#endif
         splash(HZ*2, ID2P(LANG_REC_NO_MEMORY));
+        talk_disable(true);
         goto rec_abort;
     }
 #endif
@@ -1423,6 +1474,8 @@ bool recording_screen(bool no_source)
                 if(audio_stat & AUDIO_STATUS_RECORD)
                 {
                     rec_command(RECORDING_CMD_STOP);
+                    if (global_settings.talk_menu)
+                        rec_tone(500, 160);
                 }
                 else
                 {
@@ -1465,14 +1518,11 @@ bool recording_screen(bool no_source)
                          (peak_meter_trigger_status() != TRIG_OFF))
                     {
                         /* manual recording */
+                        if (global_settings.talk_menu)
+                            rec_tone(1000, 140);
                         rec_status |= RCSTAT_HAVE_RECORDED;
                         rec_command(RECORDING_CMD_START);
                         last_seconds = 0;
-                        if (global_settings.talk_menu)
-                        {
-                            /* no voice possible here, but a beep */
-                            audio_beep(HZ/2); /* longer beep on start */
-                        }
                     }
                     /* this is triggered recording */
                     else
@@ -1490,6 +1540,8 @@ bool recording_screen(bool no_source)
                     if (button == ACTION_REC_NEWFILE)
                     {
                         rec_command(RECORDING_CMD_START_NEWFILE);
+                        if (global_settings.talk_menu)
+                            rec_tone(1200, 100);
                         last_seconds = 0;
                     }
                     else
@@ -1497,16 +1549,15 @@ bool recording_screen(bool no_source)
                     {
                         if(audio_stat & AUDIO_STATUS_PAUSE)
                         {
-                            rec_command(RECORDING_CMD_RESUME);
                             if (global_settings.talk_menu)
-                            {
-                                /* no voice possible here, but a beep */
-                                audio_beep(HZ/4); /* short beep on resume */
-                            }
+                                rec_tone(880, 120);
+                            rec_command(RECORDING_CMD_RESUME);
                         }
                         else
                         {
                             rec_command(RECORDING_CMD_PAUSE);
+                            if (global_settings.talk_menu)
+                                rec_tone(620, 140);
                         }
                     }
                 }
@@ -1519,8 +1570,12 @@ bool recording_screen(bool no_source)
                     /* led is restored at begin of loop / end of function */
                     led(false);
 #endif
+                    audio_close_recording();
+                    talk_disable(false);
+                    audio_enable_speaker(global_settings.speaker_mode);
                     if (recording_menu(no_source))
                     {
+                        talk_disable(true);
                         done = 1;
                         rec_status |= RCSTAT_BEEN_IN_USB_MODE;
 #ifdef HAVE_FMRADIO_REC
@@ -1529,6 +1584,16 @@ bool recording_screen(bool no_source)
                     }
                     else
                     {
+                        audio_enable_speaker(0);
+                        audio_init_recording();
+                        if (!audio_recording_ready())
+                        {
+                            audio_enable_speaker(global_settings.speaker_mode);
+                            splash(HZ*2, ID2P(LANG_REC_NO_MEMORY));
+                            talk_disable(true);
+                            goto rec_abort;
+                        }
+                        talk_disable(true);
                         done = -1;
                         /* the init is now done at the beginning of the loop */
                     }
@@ -1547,18 +1612,20 @@ bool recording_screen(bool no_source)
 #endif
 
             case SYS_USB_CONNECTED:
-                /* Only accept USB connection when not recording */
-                if(!(audio_stat & AUDIO_STATUS_RECORD))
-                {
-                    FOR_NB_SCREENS(i)
-                        screens[i].set_viewport(NULL);
-                    default_event_handler(SYS_USB_CONNECTED);
-                    done = true;
-                    rec_status |= RCSTAT_BEEN_IN_USB_MODE;
+                /* Stop & close recording cleanly so USB mass storage gets the
+                 * heap and never hangs Windows in Unspecified USB state. */
+                if (audio_stat & AUDIO_STATUS_RECORD)
+                    rec_command(RECORDING_CMD_STOP);
+                audio_close_recording();
+                talk_disable(false);
+                FOR_NB_SCREENS(i)
+                    screens[i].set_viewport(NULL);
+                default_event_handler(SYS_USB_CONNECTED);
+                done = true;
+                rec_status |= RCSTAT_BEEN_IN_USB_MODE;
 #ifdef HAVE_FMRADIO_REC
-                    radio_status = FMRADIO_OFF;
+                radio_status = FMRADIO_OFF;
 #endif
-                }
                 break;
         } /*switch(button)*/
 
@@ -1782,22 +1849,39 @@ bool recording_screen(bool no_source)
     audio_stat = audio_status();
     if (audio_stat & AUDIO_STATUS_ERROR)
     {
-        splash(0, str(LANG_DISK_FULL));
-
-        FOR_NB_SCREENS(i)
-            screens[i].update();
+        uint32_t rec_err = pcm_rec_get_errors();
 
         /* stop recording first and try to finish saving whatever it can */
         rec_command(RECORDING_CMD_STOP);
         audio_close_recording();
-
         audio_error_clear();
 
-        while(1)
+        talk_disable(false);
+#ifdef HAVE_SPEAKER
+        audio_enable_speaker(global_settings.speaker_mode);
+#endif
+#ifdef HAVE_GENNY_TTS
         {
-             if (action_userabort(TIMEOUT_NOBLOCK))
-                break;
+            const char *err_msg = "Fallo de grabación";
+            if (rec_err & (PCMREC_E_LOAD_ENCODER & ~0x80000000u))
+                err_msg = "Error al cargar el codificador";
+            else if (rec_err & (PCMREC_E_ENC_SETUP & ~0x80000000u))
+                err_msg = "Error al configurar el codificador";
+            else if (rec_err & (PCMREC_E_IO & ~0x80000000u))
+                err_msg = "Error al crear o guardar el archivo";
+            else if (rec_err & (PCMREC_E_ENCODER_STREAM & ~0x80000000u))
+                err_msg = "Error al escribir en el archivo";
+            else if (rec_err & (PCMREC_E_ENCODER & ~0x80000000u))
+                err_msg = "Error del codificador";
+            else if (rec_err & (PCMREC_E_DMA & ~0x80000000u))
+                err_msg = "Error de captura de audio";
+            talk_text(err_msg, false);
         }
+        splash(HZ*2, str(LANG_FAILED));
+#else
+        splash(HZ*2, ID2P(LANG_FAILED));
+#endif
+        talk_disable(true);
     }
 
 rec_abort:
@@ -1856,8 +1940,12 @@ rec_abort:
 
 void audio_beep(int duration)
 {
-    /* dummy */
-    (void)duration;
+    unsigned int ms = (unsigned int)((duration * 1000) / HZ);
+    if (ms < 60)
+        ms = 60;
+    if (ms > 300)
+        ms = 300;
+    rec_tone(1000, ms);
 }
 
 #endif /* HAVE_RECORDING */

@@ -444,7 +444,12 @@ void yp3_capture_levels(int *peak_l, int *peak_r, int *avg_l, int *avg_r)
 void audio_input_mux(int source, unsigned flags)
 {
     bool mic = source == AUDIO_SRC_MIC;
+#if (INPUT_SRC_CAPS & SRC_CAP_FMRADIO)
     bool fm = source == AUDIO_SRC_FMRADIO && !(flags & SRCF_FMRADIO_PAUSED);
+#else
+    bool fm = false;
+    (void)flags;
+#endif
     if (running && use_mic != mic)
         yp3_capture_stop();             /* switch inputs */
     use_mic = mic;

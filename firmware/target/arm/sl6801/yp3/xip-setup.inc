@@ -69,7 +69,11 @@
     ldr     r1, [r0, #SPI_NOR_XIP_READ]
     ldr     r2, =XIP_READ_SINGLE
     cmp     r1, r2
+    beq     .Lyp3_xip_read_ok\@
+    ldr     r2, =XIP_READ_QUAD
+    cmp     r1, r2
     bne     \refusal
+.Lyp3_xip_read_ok\@:
     ldr     r1, [r0, #SPI_NOR_XIP_MAP]
     cmp     r1, #0
     beq     .Lyp3_xip_config\@

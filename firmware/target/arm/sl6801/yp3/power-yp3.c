@@ -371,7 +371,7 @@ static void yp3_board_setup(void)
     yp3_pmu_write(PMU_REG_MASK19, PMU_MASK19_BOOT, PMU_POLLS);
     yp3_pmu_write(PMU_REG_MASK1A, PMU_MASK1A_BOOT, PMU_POLLS);
     yp3_pmu_write(PMU_REG_MASK4B, PMU_MASK4B_BOOT, PMU_POLLS);
-    yp3_pmu_write(PMU_REG_RESET, PMU20_NORMAL, PMU_POLLS);
+    pmu_update(PMU_REG_RESET, 0x80, 0);
     yp3_pmu_write(PMU_REG_22, 0, PMU_POLLS);
     pmu_update(PMU_REG_00, PMU00_BITS21, 0);
     trim_bank_on();
@@ -390,6 +390,23 @@ static void yp3_board_setup(void)
     pmu_update(PMU_REG_00, PMU00_STATE_MASK, PMU00_STATE_RUN);
     pmu_update(PMU_REG_1B, 0, PMU1B_PULSE);
     pmu_update(PMU_REG_1B, PMU1B_PULSE, 0);
+    /* Stock pen133 charger & battery-ADC setup (0xd172a4 / 0xd6b2f6):
+     * after a full battery drain, PMU POR clears PMU[0x47] bit 0 (leaving
+     * PMU[0x2E] stuck at 0 -> 2800 mV / 0%) and resets PMU[0x14..0x17]. */
+    pmu_update(PMU_REG_13, 0xf0, 0x28);
+    yp3_pmu_write(PMU_REG_14, 0x34, PMU_POLLS);
+    yp3_pmu_write(PMU_REG_15, 0x84, PMU_POLLS);
+    {
+        uint8_t r16;
+        if (yp3_pmu_read(PMU_REG_16, PMU_POLLS, &r16)) {
+            uint8_t cur = (r16 & 0x80) ? 0x12 : 0x1d; /* 150 mA */
+            yp3_pmu_write(PMU_REG_16,
+                          (uint8_t)(((r16 | PMU16_CC_ENABLE) & 0xc0) | cur),
+                          PMU_POLLS);
+        }
+    }
+    pmu_update(PMU_REG_CHARGE, 0x01, 0x10);
+    pmu_update(PMU_REG_47, 0, PMU47_CHARGER_EN);
     sequencer_timing();
     restore_irq(irq);
     yp3_pmu_unlock();
@@ -505,14 +522,17 @@ int _battery_voltage(void)
     if (!pmu_lock_wait())
         return last_mv;
     if (yp3_pmu_read(PMU_REG_47, PMU_POLLS, &ctl) &&
-        yp3_pmu_write(PMU_REG_47, ctl | PMU47_BATTERY_MEASURE, PMU_POLLS)) {
+        yp3_pmu_write(PMU_REG_47, ctl | PMU47_CHARGER_EN | PMU47_BATTERY_MEASURE,
+                      PMU_POLLS)) {
         /* conversion time: 2 ms read stale data, 20 ms works;
          * +1 tick so at least 20 ms pass */
         sleep(HZ / 50 + 1);
         if (yp3_pmu_read(PMU_REG_BATTERY, PMU_POLLS, &raw))
             last_mv = BATTERY_MV_BASE +
                       (raw & PMU2E_BATTERY_MASK) * BATTERY_UV_PER_STEP / 1000;
-        yp3_pmu_write(PMU_REG_47, ctl & ~PMU47_BATTERY_MEASURE, PMU_POLLS);
+        yp3_pmu_write(PMU_REG_47,
+                      (ctl | PMU47_CHARGER_EN) & ~PMU47_BATTERY_MEASURE,
+                      PMU_POLLS);
         charge_guard(last_mv);
     }
     yp3_pmu_unlock();

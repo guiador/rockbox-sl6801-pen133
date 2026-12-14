@@ -156,9 +156,29 @@ static inline void talk_force_enqueue_next(void) {}
 static inline int talk_idarray(const long *idarray, bool enqueue)
     { (void)idarray; (void)enqueue; return 0; }
 static inline void talk_announce_voice_invalid(void) {}
+#ifdef HAVE_GENNY_TTS
+static inline int talk_text(const char *utf8, bool enqueue)
+    { (void)utf8; (void)enqueue; return 0; }
+static inline void talk_tone(uint16_t f1, uint16_t dur_ms, uint16_t f2)
+    { (void)f1; (void)dur_ms; (void)f2; }
+static inline void talk_apply_genny_settings(void) {}
+static inline void talk_apply_genny_cb(int val) { (void)val; }
+static inline int32_t talk_preview_tts_rate_id(int val, int unit)
+    { (void)val; (void)unit; return 0; }
+static inline int32_t talk_preview_tts_pitch_id(int val, int unit)
+    { (void)val; (void)unit; return 0; }
+#endif
 #endif /* HAVE_NO_VOICE */
 
 #ifndef HAVE_NO_VOICE
+#ifdef HAVE_GENNY_TTS
+int talk_text(const char *utf8, bool enqueue);
+void talk_tone(uint16_t freq1_hz, uint16_t dur_ms, uint16_t freq2_hz);
+void talk_apply_genny_settings(void);
+void talk_apply_genny_cb(int val);
+int32_t talk_preview_tts_rate_id(int val, int unit);
+int32_t talk_preview_tts_pitch_id(int val, int unit);
+#endif
 /* This sets the actual policy. Call this before core_alloc_maximum() to
  * get the desired outcome */
 void talk_buffer_set_policy(int policy);

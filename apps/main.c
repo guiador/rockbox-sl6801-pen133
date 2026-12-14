@@ -814,6 +814,35 @@ static void init(void)
     audio_init();
     CHART("<audio_init");
     talk_announce_voice_invalid(); /* notify user w/ voice prompt if voice file invalid */
+#ifdef YP3_SL6801
+    {
+        extern unsigned yp3_audiohw_status(void);
+        struct talk_debug_data td;
+        bool t_ok = talk_get_debug_data(&td);
+        char diag[384];
+        int n = snprintf(diag, sizeof(diag),
+            "core_avail=%lu\naudio_avail=%lu\naudiohw_status=0x%x\nspeaker_mode=%d\n"
+            "volume=%d\ntalk_menu=%d\nlang_file=%s\ntalk_ok=%d\nstatus=%d\n"
+            "voicefile=%s\nnum_clips=%d\nalloc=%ld\nused=%ld\ncached=%d\n",
+            (unsigned long)core_available(),
+            (unsigned long)audio_buffer_available(),
+            yp3_audiohw_status(),
+            global_settings.speaker_mode,
+            global_status.volume,
+            global_settings.talk_menu,
+            (const char *)global_settings.lang_file,
+            (int)t_ok, (int)td.status, td.voicefile, td.num_clips,
+            td.memory_allocated, td.memory_used, td.cached_clips);
+        int fd = open("/.rockbox/boot_diag.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        if (fd >= 0) {
+            if (n > 0)
+                write(fd, diag, n < (int)sizeof(diag) ? n : (int)sizeof(diag));
+            close(fd);
+        }
+        if (global_settings.talk_menu)
+            talk_id(LANG_ROCKBOX_TITLE, false);
+    }
+#endif
 #ifdef HAVE_BLUETOOTH
     bluetooth_init();
 #endif

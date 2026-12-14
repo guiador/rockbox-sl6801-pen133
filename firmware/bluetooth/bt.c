@@ -42,6 +42,12 @@
 struct bt_state *bt;
 static int bt_handle;
 static volatile uint8_t cur_status = BT_STATUS_OFF;
+static const char *last_err = "";
+
+const char *bt_last_error(void)
+{
+    return last_err;
+}
 
 /* RX ring: entries [length, 2 bytes][H4 packet], 2-byte aligned; a length
  * of RING_WRAP means "continue at 0". head == tail is empty, and the writer
@@ -396,8 +402,12 @@ const char *bt_name_of(const bt_addr_t *addr)
 void bt_init_done(bool ok)
 {
     bt->up = ok;
-    if (ok)
+    if (ok) {
+        last_err = "ok";
         bt_update_status();
+    } else if (!last_err[0]) {
+        last_err = "error hci";
+    }
     semaphore_release(&bt->ready);
 }
 
@@ -412,6 +422,7 @@ void bt_restart(void)
         cal_opened();
         hci_start();
     } else {
+        last_err = bt_drv_last_error();
         bt_init_done(false);
     }
 }
@@ -483,6 +494,7 @@ static void bt_thread(void)
         cal_opened();
         hci_start();
     } else {
+        last_err = bt_drv_last_error();
         bt_init_done(false);
     }
 
@@ -556,10 +568,14 @@ bool bt_power(bool on)
     if (!on || bt)
         return true;
 
+    last_err = "";
     int h = core_alloc_top(sizeof *bt);     /* pinned while on */
-    if (h <= 0)
+    if (h <= 0) {
+        last_err = "sin memoria";
         return false;
+    }
     if (!bt_sbc_reserve()) {
+        last_err = "sin memoria sbc";
         core_free(h);
         return false;
     }
@@ -575,13 +591,29 @@ bool bt_power(bool on)
                               "bluetooth" IF_PRIO(, PRIORITY_SYSTEM)
                               IF_COP(, CPU));
     if (!s->thread) {
+        last_err = "sin hilo";
         queue_delete(&s->queue);
         bt = NULL;
         bt_sbc_release();
         core_free(h);
         return false;
     }
-    semaphore_wait(&s->ready, POWER_ON_TIMEOUT);
+    int waited = semaphore_wait(&s->ready, POWER_ON_TIMEOUT);
+    if (!s->up && waited == OBJ_WAIT_TIMEDOUT && !last_err[0])
+        last_err = "tiempo agotado";
+    if (!s->usb) {
+        int fd = open(ROCKBOX_DIR "/bt_diag.txt",
+                      O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        if (fd >= 0) {
+            char buf[96];
+            int n = snprintf(buf, sizeof buf, "ok=%d err=%s status=%d core=%lu\n",
+                             s->up ? 1 : 0, last_err[0] ? last_err : "none",
+                             (int)cur_status, (unsigned long)core_available());
+            if (n > 0)
+                write(fd, buf, n);
+            close(fd);
+        }
+    }
     if (!s->up) {
         power_off();
         return false;

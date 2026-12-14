@@ -106,5 +106,6 @@ bool bt_addr_parse(const char *s, bt_addr_t *addr);
  * (apps/debug_menu.c passes simplelist_addline). Any thread. */
 typedef void (*bt_dbg_line_fn)(const char *fmt, ...) ATTRIBUTE_PRINTF(1, 2);
 void bt_dbg_info(bt_dbg_line_fn line);
+const char *bt_last_error(void);
 
 #endif /* BLUETOOTH_H */

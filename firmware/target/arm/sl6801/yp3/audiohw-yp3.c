@@ -51,6 +51,11 @@ static void amp_set(bool on)
     yp3_pin_config(PIN_OWNER_AUDIO, on ? PIN_AMP_ON : PIN_AMP_OFF);
 }
 
+static void ear_set(bool on)
+{
+    yp3_pin_config(PIN_OWNER_AUDIO, on ? PIN_EAR_EN : PIN_EAR_MUTE);
+}
+
 static int volume_l, volume_r;
 
 /* No speaker volume cap: the jack cuts the speaker in hardware and there is
@@ -408,6 +413,7 @@ static void codec_open(void)
 
     open_status = STATUS_CLOSED;
     amp_set(false);
+    ear_set(false);
     rc = codec_shared_power(true);
     if (rc == R_OK) {
         stage = ST_CLOCK;
@@ -417,6 +423,8 @@ static void codec_open(void)
         stage = ST_OPEN;
         rc = analog_path_set(true);
     }
+    if (rc == R_OK)
+        ear_set(true);
     dev_log("audio open: stage %u result %u; 80000=%08lx 80010=%08lx "
                 "80014=%08lx 80040=%08lx 9100=%08lx", stage, rc,
                 (unsigned long)REG(CLK_PLL2),
@@ -457,6 +465,7 @@ void audiohw_close(void)
     if (open_status)
         return;
     amp_set(false);
+    ear_set(false);
     yp3_pcm_halt();
     unsigned rc = analog_path_set(false);
     if (rc == R_OK)

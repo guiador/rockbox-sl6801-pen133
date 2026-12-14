@@ -48,6 +48,6 @@ yp3_fault_divzero_entry:
     ldr     r12, =__yp3_fault_emergency_stack_end
     mov     sp, r12
     bl      yp3_fault_record
-    bl      yp3_usb_drop_softconn
-    yp3_recovery_wait
+    ldr     r0, =yp3_recovery_park
+    bx      r0
     .ltorg

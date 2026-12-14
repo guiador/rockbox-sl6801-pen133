@@ -176,7 +176,20 @@ void option_talk_value(const struct settings_list *setting, int value, bool enqu
             get_talk_id = tbl_info->get_talk_id;
         }
         if (get_talk_id)
-            talk_id(get_talk_id(value, unit), enqueue);
+        {
+            int32_t tid = get_talk_id(value, unit);
+#ifdef HAVE_GENNY_TTS
+            if (tid == -1 && HASFLAG(setting, F_INT_SETTING) && int_info->formatter)
+            {
+                char fbuf[64];
+                const char *s = int_info->formatter(fbuf, sizeof(fbuf), value, "");
+                if (s && *s)
+                    talk_text(s, enqueue);
+            }
+            else
+#endif
+                talk_id(tid, enqueue);
+        }
         else if (HASFLAG(setting, F_TIME_SETTING))
             talk_time_intervals(value, unit, enqueue);
         else

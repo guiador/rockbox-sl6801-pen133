@@ -113,6 +113,7 @@ MAKE_MENU(manage_settings, ID2P(LANG_MANAGE_MENU), NULL, Icon_Config,
 /***********************************/
 /*      INFO MENU                  */
 
+#if 0 /* External viewer plugins removed on voice-first slim build */
 static int show_credits(void)
 {
     if (plugin_load(VIEWERS_DIR "/credits.rock", NULL) != PLUGIN_OK)
@@ -128,6 +129,7 @@ static int show_legal(void)
         show_info();
     return 0;
 }
+#endif
 
 #define SIZE_FMT "%s %s"
 struct info_data
@@ -231,10 +233,12 @@ static int info_speak_item(int selected_item, void * data)
 
     switch (selected_item)
     {
+        case INFO_VERSION_TITLE:
+            talk_id(LANG_VERSION, false);
+            break;
         case INFO_VERSION: /* version */
             talk_id(LANG_VERSION, false);
             talk_spell(rbversion, true);
-        case INFO_VERSION_TITLE:  /*fallthrough*/
             break;
 
 #if CONFIG_RTC
@@ -246,11 +250,11 @@ static int info_speak_item(int selected_item, void * data)
 
             if (!valid_time(tm))
             {
-                talk_id(LANG_UNKNOWN, true);
+                talk_id(LANG_UNKNOWN, selected_item == INFO_TIME);
                 break;
             }
             if (selected_item == INFO_DATE)
-                talk_date(tm, true);
+                talk_date(tm, false);
             else
                 talk_time(tm, true);
 
@@ -258,19 +262,23 @@ static int info_speak_item(int selected_item, void * data)
 #endif
 
 #ifdef HAVE_RECORDING
+        case INFO_REC_DIR_TITLE:
+            talk_id(LANG_REC_DIR, false);
+            break;
         case INFO_REC_DIR:
             talk_id(LANG_REC_DIR, false);
             if (global_settings.rec_directory[0])
             {
                 talk_fullpath(global_settings.rec_directory, true);
             }
-        case INFO_REC_DIR_TITLE:  /*fallthrough*/
             break;
 #endif
+        case INFO_ROOT_DIR_TITLE:
+            talk_id(LANG_DISPLAY_FULL_PATH, false);
+            break;
         case INFO_ROOT_DIR:
             talk_id(LANG_DISPLAY_FULL_PATH, false);
             talk_fullpath(root_realpath(), true);
-        case INFO_ROOT_DIR_TITLE: /*fallthrough*/
             break;
         case INFO_BUFFER: /* buffer */
         {
@@ -478,8 +486,10 @@ MENUITEM_FUNCTION(timedate_item, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_TIME_MENU),
                   time_screen,  NULL, Icon_Menu_setting );
 #endif
 
+#if 0
 MENUITEM_FUNCTION(show_credits_item, 0, ID2P(LANG_CREDITS),
                   show_credits, NULL, Icon_NOICON);
+#endif
 
 MENUITEM_FUNCTION(show_runtime_item, 0, ID2P(LANG_RUNNING_TIME),
                   view_runtime, NULL, Icon_NOICON);
@@ -487,15 +497,18 @@ MENUITEM_FUNCTION(show_runtime_item, 0, ID2P(LANG_RUNNING_TIME),
 MENUITEM_FUNCTION(debug_menu_item, 0, ID2P(LANG_DEBUG),
                   debug_menu, NULL, Icon_NOICON);
 
+#if 0
 MENUITEM_FUNCTION(show_legal_item, 0, ID2P(LANG_LEGAL_NOTICES),
                   show_legal, NULL, Icon_NOICON);
+#endif
 
 MAKE_MENU(info_menu, ID2P(LANG_SYSTEM), 0, Icon_System_menu,
-          &show_info_item, &show_credits_item,
-          &show_runtime_item, &show_legal_item, &debug_menu_item);
+          &show_info_item,
+          &show_runtime_item, &debug_menu_item);
 /*      INFO MENU                  */
 /***********************************/
 
+#if 0
 static int main_menu_config(void)
 {
     plugin_load(PLUGIN_APPS_DIR "/main_menu_config.rock", NULL);
@@ -504,6 +517,7 @@ static int main_menu_config(void)
 
 MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
                   main_menu_config, NULL, Icon_Rockbox);
+#endif
 
 /***********************************/
 /*    MAIN MENU                    */
@@ -511,18 +525,20 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
 MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         Icon_Submenu_Entered,
         &sound_settings,
+#ifdef HAVE_GENNY_TTS
+        &voice_settings_menu,
+#endif
         &playback_settings,
 #ifdef HAVE_BLUETOOTH
         &bluetooth_menu,
 #endif
-        &settings_menu_item, &theme_menu,
+        &settings_menu_item,
 #ifdef HAVE_RECORDING
         &recording_settings,
 #endif
 #if CONFIG_RTC
         &timedate_item,
 #endif
-        &main_menu_config_item,
         &manage_settings,
         );
 /*    MAIN MENU                    */

@@ -1229,12 +1229,27 @@ bool bt_yp3_clocks_on(void)
     return rf_clocks_running() || rf_clocks_on();
 }
 
+static const char *rf_last_err = "";
+
+const char *bt_rf_yp3_last_error(void)
+{
+    return rf_last_err;
+}
+
 /* Nothing lent: measure into a copy on the stack and keep nothing (in its
  * own frame, so a lent buffer costs no stack) */
 static NO_INLINE bool rf_init_unlent(uint32_t freq_drift)
 {
     struct rf_cal scratch;
-    return rf_measure(&scratch) && rf_apply(&scratch, freq_drift);
+    if (!rf_measure(&scratch)) {
+        rf_last_err = "rf calibracion";
+        return false;
+    }
+    if (!rf_apply(&scratch, freq_drift)) {
+        rf_last_err = "rf aplicar";
+        return false;
+    }
+    return true;
 }
 
 /* Measure, or reuse a valid lent calibration, then program */
@@ -1250,17 +1265,30 @@ bool bt_rf_yp3_init(void)
 #endif
     RF_LOG("freq_drift %#lx, %s calibration", (unsigned long)freq_drift,
            cached ? "cached" : "full");
-    if (!rf_clocks_on() || !rf_bringup()) {
+    rf_last_err = "ok";
+    if (!rf_clocks_on()) {
+        rf_last_err = "rf relojes";
+        ok = false;
+    } else if (!rf_bringup()) {
+        rf_last_err = "rf arranque";
         ok = false;
     } else if (!rf_cal) {
         ok = rf_init_unlent(freq_drift);
     } else {
         if (!cached)
             rf_cal_held = false;    /* overwritten now */
-        ok = (cached || rf_measure(rf_cal)) && rf_apply(rf_cal, freq_drift);
-        if (ok && !cached) {
-            rf_cal_seal(rf_cal, key);
-            rf_cal_held = rf_cal_fresh = true;
+        if (!cached && !rf_measure(rf_cal)) {
+            rf_last_err = "rf calibracion";
+            ok = false;
+        } else if (!rf_apply(rf_cal, freq_drift)) {
+            rf_last_err = "rf aplicar";
+            ok = false;
+        } else {
+            ok = true;
+            if (!cached) {
+                rf_cal_seal(rf_cal, key);
+                rf_cal_held = rf_cal_fresh = true;
+            }
         }
     }
     if (!ok) {

@@ -19,6 +19,7 @@
  * need the clocks it enables. Takes several seconds (yields); thread context
  * only. False on failure (clocks off again). */
 bool bt_rf_yp3_init(void);
+const char *bt_rf_yp3_last_error(void);
 /* Gate the BT clocks off again (stop the controller first). */
 void bt_rf_yp3_off(void);
 /* Enable only the BT clocks (gate 34, selector 0x1d, clock 0x29), no RF
@@ -53,6 +54,7 @@ extern const uint32_t bt_rf_ramp[BT_RF_RAMP_WORDS];
  * HCI shim follows. */
 bool bt_ctrl_yp3_start(void);
 void bt_ctrl_yp3_stop(void);
+const char *bt_ctrl_yp3_last_error(void);
 
 /* ---- Controller <-> HCI shim interface (owned by bt-ctrl-yp3.c) ----
  *
