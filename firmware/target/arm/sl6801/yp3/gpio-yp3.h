@@ -128,6 +128,9 @@
  * unknown; the owner table reserves them, nothing configures them). */
 #define PIN_TUNER_AUDIO_1_20 YP3_PIN(1, 20, MUX_ANALOG, 0, DIR_0, PULL_NONE)
 #define PIN_TUNER_AUDIO_1_21 YP3_PIN(1, 21, MUX_ANALOG, 0, DIR_0, PULL_NONE)
+/* pen133 dual-mic pads: AMIC1 on GPIO1.12/1.13, AMIC2 on GPIO1.14/1.15. */
+#define PIN_MIC_1_12        YP3_PIN(1, 12, MUX_ANALOG, 0, DIR_0, PULL_NONE)
+#define PIN_MIC_1_13        YP3_PIN(1, 13, MUX_ANALOG, 0, DIR_0, PULL_NONE)
 /* Mic path 2 pads, set analog in some
  * configurations; the built-in mic was verified with them analog. */
 #define PIN_MIC_1_14        YP3_PIN(1, 14, MUX_ANALOG, 0, DIR_0, PULL_NONE)

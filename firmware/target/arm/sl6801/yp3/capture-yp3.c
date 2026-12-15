@@ -23,17 +23,24 @@
 /* Codec registers whose roles are not established are named by offset/bit
  * and marked unknown. */
 
-/* Bit 1 aux L, bit 17 aux R. Mic paths 0/1 live here too; they do not
- * reach the built-in mic. */
+/* Bit 1 aux L, bit 17 aux R. */
 #define CODEC_ANALOG            0x40009008u
 #define CODEC_ANALOG_AUX_LR     0x00020002u
-/* Mic path 2 = the built-in mic: enable bits 0, 1, 7 and 16, then the
- * 7-bit gain [14:8]. Bit roles unknown. Off clears the enables and the
- * gain. */
+/* AMIC1 (pen133 left mic, single-ended, stock 0xd7d80c / 0xd7de42):
+ * enable bits 29, 22, 17, 16; 5-bit gain [28:24] (default 28 = 0x1c). */
+#define CODEC_AMIC1_ENABLE      0x20430000u
+#define CODEC_AMIC1_GAIN_MASK   0x1f000000u
+#define CODEC_AMIC1_GAIN_SHIFT  24
+#define AMIC1_GAIN_MAX          31u
+#define CODEC_AMIC1_OFF_MASK    0x3fc30000u
+/* AMIC2 (pen133 right mic, single-ended, stock 0xd7d894 / 0xd7de7c):
+ * enable bits 16, 6, 1, 0 (bit 7 clear); 7-bit gain [14:8] (default 84). */
 #define CODEC_MIC2              0x4000900cu
-#define CODEC_MIC2_ENABLE       0x00010083u
+#define CODEC_MIC2_ENABLE       0x00010043u
+#define CODEC_MIC2_DIFF_BIT     0x00000080u
 #define CODEC_MIC2_GAIN_MASK    0x00007f00u
 #define CODEC_MIC2_GAIN_SHIFT   8
+#define CODEC_MIC2_OFF_MASK     0x00017fc3u
 #define MIC_GAIN_MAX            127u
 /* Aux (FM tuner) inputs: L enable [1:0] = 3, gain code [9:5]; R
  * enable [17:16] = 3, gain code [25:21]. The "off" mask clears the
@@ -46,8 +53,7 @@
 /* One byte per ADC input 0..2; the clear masks cover bits 0..3 of each
  * used byte. Roles unknown. */
 #define CODEC_CH_ROUTE          0x40009020u
-#define CODEC_CH_ROUTE_CLEAR01  0x000f0fu
-#define CODEC_CH_ROUTE_CLEAR2   0x0f0000u
+#define CODEC_CH_ROUTE_CLEAR_ALL 0x000f0f0fu
 /* Gain codes 0..31 (5-bit fields). */
 #define GAIN_MAX                31u
 
@@ -60,15 +66,14 @@
 #define ADC_CTRL_RATE_44K       (8u << 8)
 /* F-0030: ADC set-up bits of the shared codec control word. */
 #define CODEC_CTRL_INPUTS       ((1u << 24) | (1u << 25))
+#define CODEC_CTRL_MICBIAS_MASK 0x0c000000u
+#define CODEC_CTRL_MICBIAS_SEL  0x04000000u
 #define CODEC_CTRL_CAPTURE      (1u << 30)
 #define CODEC_REG_FC            0x400090fcu
 #define CODEC_REG_FC_CLEAR      0x1fu           /* bits 4:0 */
-#define CODEC_REG_7C            0x4000907cu     /* bits 8:6 cleared (mic) */
 #define CODEC_AUX_ENABLE        0x00030003u
-#define CODEC_MIC2_PREP_CLEAR   0x00000041u     /* bits 0 and 6 */
-#define CODEC_REG_7C_MIC_CLEAR  0x000001c0u
-#define CODEC_CH_ROUTE_AUX      0x000d0du       /* inputs 0, 1 */
-#define CODEC_CH_ROUTE_MIC      0x0d0000u       /* input 2 */
+#define CODEC_CH_ROUTE_AUX      0x00000d0du     /* inputs 0, 1 */
+#define CODEC_CH_ROUTE_MIC      0x000d0d00u     /* inputs 1 (AMIC1), 2 (AMIC2) */
 #define ADC_FORMAT_16BIT        (1u << 2)
 #define ADC_CH_UNUSED_CLEAR     0xbu            /* bits 0, 1, 3 */
 #define ADC_CH_LEVEL(i)         (0x40009228u + 0x30u * (i))
@@ -103,12 +108,8 @@
 #define PERIOD_BYTES    1024u           /* 256 stereo frames, 5.8 ms */
 #define PERIODS         4u              /* 23 ms of slack */
 #define PERIOD_FRAMES   (PERIOD_BYTES / FRAME_BYTES)
-/* Mic: channel 2 alone gives two mono 16-bit samples per FIFO word, so a
- * period's DMA fills half as many bytes; the IRQ widens it to stereo. */
-#define MONO_PERIOD_BYTES (PERIOD_FRAMES * 2u)
 
 static uint32_t ring[PERIODS][PERIOD_BYTES / 4];
-static uint32_t mono[MONO_PERIOD_BYTES / 4];
 static bool use_mic;
 static uint32_t silence[64];      /* returned on underrun */
 static volatile unsigned produced, consumed;    /* period counters */
@@ -157,10 +158,8 @@ static void note_consumer(void)
 static void arm_period(void)
 {
     REG(DMA_SOURCE) = ADC_FIFO;
-    REG(DMA_DEST) = use_mic ? (uint32_t)mono
-                            : (uint32_t)ring[produced % PERIODS];
-    REG(DMA_COUNT) = (REG(DMA_COUNT) & ~DMA_COUNT_BYTES_MASK) |
-                     (use_mic ? MONO_PERIOD_BYTES : PERIOD_BYTES);
+    REG(DMA_DEST) = (uint32_t)ring[produced % PERIODS];
+    REG(DMA_COUNT) = (REG(DMA_COUNT) & ~DMA_COUNT_BYTES_MASK) | PERIOD_BYTES;
     REG(DMA_CONTROL) = (REG(DMA_CONTROL) & ~DMA_CONTROL_BIT29) |
                        DMA_CONTROL_ENABLE;
 }
@@ -194,15 +193,6 @@ static void record_period(const uint8_t *src, size_t size)
 }
 #endif
 
-/* Mono period -> stereo frames (L = R); the first sample of each FIFO
- * word is in its low half. */
-static void widen_mono(uint32_t *dst)
-{
-    const uint16_t *src = (const uint16_t *)mono;
-    for (unsigned i = 0; i < PERIOD_FRAMES; i++)
-        dst[i] = src[i] | (uint32_t)src[i] << 16;
-}
-
 static void dma_irq(void)
 {
     uint32_t status = REG(DMA_STATUS);
@@ -212,8 +202,6 @@ static void dma_irq(void)
     /* Keep at most PERIODS - 1 periods ahead of the mixer. */
     if (produced - consumed >= PERIODS - 1)
         consumed++, yp3_capture_stats.overruns++;
-    if (use_mic)
-        widen_mono(ring[produced % PERIODS]);
 #ifdef HAVE_RECORDING
     record_period((const uint8_t *)ring[produced % PERIODS], PERIOD_BYTES);
 #endif
@@ -292,11 +280,14 @@ static void monitor_start(void)
                             sizeof silence);
 }
 
-/* Mic gain code 0..127 (default 0x54, AMIC2). */
+/* Mic gain code 0..127 (default 0x54 = 84, AMIC2; AMIC1 tracks 1:3, default 28). */
 static unsigned mic_gain = 0x54;
 
 static void apply_mic_gain(void)
 {
+    unsigned amic1 = MIN(mic_gain / 3u, AMIC1_GAIN_MAX);
+    REG(CODEC_ANALOG) = (REG(CODEC_ANALOG) & ~CODEC_AMIC1_GAIN_MASK) |
+                        (amic1 << CODEC_AMIC1_GAIN_SHIFT);
     REG(CODEC_MIC2) = (REG(CODEC_MIC2) & ~CODEC_MIC2_GAIN_MASK) |
                       mic_gain << CODEC_MIC2_GAIN_SHIFT;
 }
@@ -308,32 +299,35 @@ void yp3_capture_set_mic_gain(unsigned gain)
         apply_mic_gain();
 }
 
-/* Record ADC start on the aux (FM) or mic input (F-0030, F-0032): pads,
+/* Record ADC start on the aux (FM) or dual-mic input (pen133): pads,
  * shared control bits, input, ADC rate and format, routing, channels, and
  * run last. */
 static void adc_start(void)
 {
     if (use_mic) {
+        yp3_pin_config(PIN_OWNER_AUDIO, PIN_MIC_1_12);
+        yp3_pin_config(PIN_OWNER_AUDIO, PIN_MIC_1_13);
         yp3_pin_config(PIN_OWNER_AUDIO, PIN_MIC_1_14);
         yp3_pin_config(PIN_OWNER_AUDIO, PIN_MIC_1_15);
     } else {
         yp3_pin_config(PIN_OWNER_AUDIO, PIN_TUNER_AUDIO_1_20);
         yp3_pin_config(PIN_OWNER_AUDIO, PIN_TUNER_AUDIO_1_21);
     }
-    REG(CODEC_CTRL) |= CODEC_CTRL_INPUTS;
-    REG(CODEC_CTRL) |= CODEC_CTRL_OPEN_BITS;
-    REG(CODEC_CTRL) |= CODEC_CTRL_CAPTURE;
+    REG(CODEC_CTRL) = (REG(CODEC_CTRL) & ~CODEC_CTRL_MICBIAS_MASK) |
+                      CODEC_CTRL_MICBIAS_SEL | CODEC_CTRL_INPUTS |
+                      CODEC_CTRL_OPEN_BITS | CODEC_CTRL_CAPTURE;
     REG(CODEC_REG_FC) &= ~CODEC_REG_FC_CLEAR;
     if (use_mic) {
-        REG(CODEC_REG_7C) &= ~CODEC_REG_7C_MIC_CLEAR;
-        REG(CODEC_MIC2) &= ~CODEC_MIC2_PREP_CLEAR;
-        REG(CODEC_MIC2) |= CODEC_MIC2_ENABLE;
+        REG(CODEC_ANALOG) |= CODEC_AMIC1_ENABLE;
+        sl6801_udelay(2000);
+        REG(CODEC_MIC2) = (REG(CODEC_MIC2) & ~CODEC_MIC2_DIFF_BIT) |
+                          CODEC_MIC2_ENABLE;
         apply_mic_gain();
     } else {
         REG(CODEC_AUX) |= CODEC_AUX_ENABLE;
         apply_gain();
+        REG(CODEC_ANALOG) |= CODEC_ANALOG_AUX_LR;
     }
-    REG(CODEC_ANALOG) |= CODEC_ANALOG_AUX_LR;
     REG(ADC_CTRL) &= ~ADC_CTRL_RUN;
     REG(ADC_CTRL) |= ADC_CTRL_SETUP;
     for (unsigned i = 0; i < ADC_CHANNELS; i++)
@@ -342,9 +336,10 @@ static void adc_start(void)
     /* Read-modify-write: hardware-driven bits must not be written back
      * (F-0123). */
     REG(ADC_FORMAT) |= ADC_FORMAT_16BIT | ADC_FORMAT_BIT7;
-    REG(CODEC_CH_ROUTE) |= use_mic ? CODEC_CH_ROUTE_MIC : CODEC_CH_ROUTE_AUX;
+    REG(CODEC_CH_ROUTE) = (REG(CODEC_CH_ROUTE) & ~CODEC_CH_ROUTE_CLEAR_ALL) |
+                          (use_mic ? CODEC_CH_ROUTE_MIC : CODEC_CH_ROUTE_AUX);
     for (unsigned i = 0; i < ADC_CHANNELS; i++) {
-        bool used = use_mic ? i == 2 : i < 2;
+        bool used = use_mic ? (i == 1 || i == 2) : (i < 2);
         uint32_t v = REG(ADC_CH(i));
         REG(ADC_CH(i)) = used ? (v & ~ADC_CH_MODE_MASK) | ADC_CH_MODE_USED
                               : v & ~ADC_CH_UNUSED_CLEAR;
@@ -354,13 +349,16 @@ static void adc_start(void)
 
 static void adc_stop(void)
 {
-    REG(CODEC_AUX) &= CODEC_AUX_OFF_KEEP;
-    REG(CODEC_ANALOG) &= ~CODEC_ANALOG_AUX_LR;
-    if (use_mic)
-        REG(CODEC_MIC2) &= ~(CODEC_MIC2_ENABLE | CODEC_MIC2_GAIN_MASK);
-    for (unsigned i = 0; i < 3; i++)
-        REG(ADC_CH(i)) &= ~ADC_CH_MODE_USED;
-    REG(CODEC_CH_ROUTE) &= ~(CODEC_CH_ROUTE_CLEAR01 | CODEC_CH_ROUTE_CLEAR2);
+    if (use_mic) {
+        REG(CODEC_ANALOG) &= ~CODEC_AMIC1_OFF_MASK;
+        REG(CODEC_MIC2) &= ~CODEC_MIC2_OFF_MASK;
+    } else {
+        REG(CODEC_AUX) &= CODEC_AUX_OFF_KEEP;
+        REG(CODEC_ANALOG) &= ~CODEC_ANALOG_AUX_LR;
+    }
+    for (unsigned i = 0; i < ADC_CHANNELS; i++)
+        REG(ADC_CH(i)) &= ~ADC_CH_UNUSED_CLEAR;
+    REG(CODEC_CH_ROUTE) &= ~CODEC_CH_ROUTE_CLEAR_ALL;
     REG(ADC_FORMAT) &= ~ADC_FORMAT_BIT7;
     REG(ADC_CTRL) &= ~ADC_CTRL_RUN;
 }

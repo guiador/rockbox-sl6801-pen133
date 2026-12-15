@@ -250,6 +250,10 @@ static unsigned audio_clock_setup(void)
 #define OUT_PATHS               3u
 #define OUT_WAIT_US             10000u
 
+#define CODEC_CTRL_MICBIAS_MASK  0x0c000000u    /* bits 27:26 = 1 (stock ioctl 0x02) */
+#define CODEC_CTRL_MICBIAS_EN    (1u << 24)     /* stock ioctl 0x60 */
+#define CODEC_CTRL_MICBIAS_PULSE (1u << 28)     /* stock ioctl 0x79 */
+
 static void codec_wait_us(uint32_t us)
 {
     sl6801_udelay(us);
@@ -420,6 +424,15 @@ static void codec_open(void)
         rc = audio_clock_setup();
     }
     if (rc == R_OK) {
+        /* Stock pen133 codec bring-up (0xd6adcc..0xd6adfc): select MICBIAS
+         * voltage [27:26]=1, enable bit 24, and pulse bit 28 for 1 ms. */
+        update(CODEC_CTRL, CODEC_CTRL_MICBIAS_MASK, 1u);
+        update(CODEC_CTRL, 0, CODEC_CTRL_MICBIAS_EN);
+        update(CODEC_CTRL, 0, CODEC_CTRL_MICBIAS_PULSE);
+        codec_wait_us(1000);
+        REG(CODEC_CTRL) &= ~CODEC_CTRL_MICBIAS_PULSE;
+        codec_wait_us(200000);
+
         stage = ST_OPEN;
         rc = analog_path_set(true);
     }
