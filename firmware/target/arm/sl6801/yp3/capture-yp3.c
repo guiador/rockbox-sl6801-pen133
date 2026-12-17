@@ -57,13 +57,15 @@
 /* Gain codes 0..31 (5-bit fields). */
 #define GAIN_MAX                31u
 
-/* ADC block: bit 1 runs the ADC, [11:8] rate code (8 = 44.1
- * kHz, 3 = 16 kHz). */
+/* ADC block: bit 1 runs the ADC, [11:8] rate code (8 = 44.1 kHz,
+ * 5 = 22.05 kHz, 2 = 11.025 kHz). */
 #define ADC_CTRL                0x40009200u
 #define ADC_CTRL_RUN            2u
 #define ADC_CTRL_SETUP          1u              /* set at set-up (F-0030) */
 #define ADC_CTRL_RATE_MASK      0xf00u
 #define ADC_CTRL_RATE_44K       (8u << 8)
+#define ADC_CTRL_RATE_22K       (5u << 8)
+#define ADC_CTRL_RATE_11K       (2u << 8)
 /* F-0030: ADC set-up bits of the shared codec control word. */
 #define CODEC_CTRL_INPUTS       ((1u << 24) | (1u << 25))
 #define CODEC_CTRL_MICBIAS_MASK 0x0c000000u
@@ -121,6 +123,11 @@ static volatile unsigned produced, consumed;    /* period counters */
 #define REFILL_BT       2u
 static bool refilling;
 static bool running;
+static bool mic_monitor_enabled;
+static unsigned adc_rate_hz = 44100u;
+static int32_t dc_l, dc_r;
+static uint32_t mon_up[PERIOD_FRAMES];
+static unsigned mon_sub;
 struct yp3_capture_stats yp3_capture_stats;
 
 #ifdef YP3_DEV
@@ -193,6 +200,45 @@ static void record_period(const uint8_t *src, size_t size)
 }
 #endif
 
+/* Integer 1st-order DC-blocking high-pass filter (~13.7 Hz @ 44.1 kHz):
+ * removes AMIC1/AMIC2 DC offset before encoding or monitoring. */
+static void dc_block_period(int16_t *s, unsigned frames)
+{
+    int32_t dl = dc_l, dr = dc_r;
+    for (unsigned i = 0; i < frames * 2; i += 2) {
+        int32_t l = s[i];
+        int32_t avg_l = dl >> 9;
+        dl += l - avg_l;
+        int32_t ol = l - avg_l;
+        if (ol > 32767)
+            ol = 32767;
+        else if (ol < -32768)
+            ol = -32768;
+        s[i] = (int16_t)ol;
+
+        int32_t r = s[i + 1];
+        int32_t avg_r = dr >> 9;
+        dr += r - avg_r;
+        int32_t or_ = r - avg_r;
+        if (or_ > 32767)
+            or_ = 32767;
+        else if (or_ < -32768)
+            or_ = -32768;
+        s[i + 1] = (int16_t)or_;
+    }
+    dc_l = dl;
+    dc_r = dr;
+}
+
+static unsigned adc_rate_bits(unsigned hz)
+{
+    if (hz == 11025u)
+        return ADC_CTRL_RATE_11K;
+    if (hz == 22050u)
+        return ADC_CTRL_RATE_22K;
+    return ADC_CTRL_RATE_44K;
+}
+
 static void dma_irq(void)
 {
     uint32_t status = REG(DMA_STATUS);
@@ -200,10 +246,16 @@ static void dma_irq(void)
     if (!running || !(status & DMA_STATUS_COMPLETE))
         return;
     /* Keep at most PERIODS - 1 periods ahead of the mixer. */
-    if (produced - consumed >= PERIODS - 1)
-        consumed++, yp3_capture_stats.overruns++;
+    if (produced - consumed >= PERIODS - 1) {
+        consumed++;
+        mon_sub = 0;
+        yp3_capture_stats.overruns++;
+    }
+    int16_t *pcm = (int16_t *)ring[produced % PERIODS];
+    if (use_mic)
+        dc_block_period(pcm, PERIOD_FRAMES);
 #ifdef HAVE_RECORDING
-    record_period((const uint8_t *)ring[produced % PERIODS], PERIOD_BYTES);
+    record_period((const uint8_t *)pcm, PERIOD_BYTES);
 #endif
     produced++;
     yp3_capture_stats.periods++;
@@ -222,15 +274,37 @@ static void get_more(const void **start, size_t *size)
 #else
     unsigned refill = REFILL_DAC;
 #endif
+    unsigned factor = (use_mic && adc_rate_hz != 44100u)
+                    ? (adc_rate_hz == 11025u ? 4u : 2u) : 1u;
+    const void *ready_ptr = NULL;
     /* The capture IRQ's overrun path also advances consumed, and for the
      * Bluetooth sink this runs from the tick, which that IRQ preempts. */
     int irq = disable_irq_save();
     bool ready = produced - consumed >= (refilling ? refill : 1u);
-    if (ready)
-        *start = ring[consumed++ % PERIODS];
+    if (ready) {
+        if (factor == 1u) {
+            ready_ptr = ring[consumed++ % PERIODS];
+            mon_sub = 0;
+        } else {
+            unsigned chunk = PERIOD_FRAMES / factor;
+            const uint32_t *src = &ring[consumed % PERIODS][mon_sub * chunk];
+            for (unsigned i = 0; i < chunk; i++) {
+                uint32_t f = src[i];
+                unsigned dst = i * factor;
+                for (unsigned k = 0; k < factor; k++)
+                    mon_up[dst + k] = f;
+            }
+            if (++mon_sub >= factor) {
+                mon_sub = 0;
+                consumed++;
+            }
+            ready_ptr = mon_up;
+        }
+    }
     restore_irq(irq);
     if (ready) {
         refilling = false;
+        *start = ready_ptr;
         *size = PERIOD_BYTES;
         yp3_capture_stats.consumed++;
     } else {
@@ -270,6 +344,7 @@ static void monitor_start(void)
 {
     monitoring = true;
     refilling = true;
+    mon_sub = 0;
 #ifdef YP3_DEV
     yp3_capture_stats.last_us = counter_now();
     gaps_logged = 0;
@@ -280,8 +355,8 @@ static void monitor_start(void)
                             sizeof silence);
 }
 
-/* Mic gain code 0..127 (default 0x54 = 84, AMIC2; AMIC1 tracks 1:3, default 28). */
-static unsigned mic_gain = 0x54;
+/* Mic gain code 0..127 (default 54, AMIC2; AMIC1 tracks 1:3, default 18). */
+static unsigned mic_gain = 54;
 
 static void apply_mic_gain(void)
 {
@@ -332,7 +407,9 @@ static void adc_start(void)
     REG(ADC_CTRL) |= ADC_CTRL_SETUP;
     for (unsigned i = 0; i < ADC_CHANNELS; i++)
         REG(ADC_CH_LEVEL(i)) &= ~ADC_CH_LEVEL_MASK;
-    REG(ADC_CTRL) = (REG(ADC_CTRL) & ~ADC_CTRL_RATE_MASK) | ADC_CTRL_RATE_44K;
+    REG(ADC_CTRL) = (REG(ADC_CTRL) & ~ADC_CTRL_RATE_MASK) |
+                    (use_mic ? adc_rate_bits(adc_rate_hz) : ADC_CTRL_RATE_44K);
+    dc_l = dc_r = 0;
     /* Read-modify-write: hardware-driven bits must not be written back
      * (F-0123). */
     REG(ADC_FORMAT) |= ADC_FORMAT_16BIT | ADC_FORMAT_BIT7;
@@ -404,8 +481,10 @@ void yp3_capture_start(void)
 
 void yp3_capture_stop(void)
 {
-    if (!running)
+    if (!running) {
+        yp3_audiohw_monitor_mute_speaker(false);
         return;
+    }
     if (monitoring)
         mixer_channel_stop(PCM_MIXER_CHAN_PLAYBACK);
     monitoring = false;
@@ -417,8 +496,59 @@ void yp3_capture_stop(void)
     REG(DMA_STATUS) = REG(DMA_STATUS);
     yp3_irq_clear(DMA_IRQ);
     restore_irq(irq);
+    yp3_audiohw_monitor_mute_speaker(false);
     yp3_audiohw_use(YP3_CODEC_CAPTURE, false);
 }
+
+void yp3_capture_set_rate(unsigned hz)
+{
+    unsigned norm = (hz == 11025u) ? 11025u : (hz == 22050u ? 22050u : 44100u);
+    if (adc_rate_hz == norm)
+        return;
+    adc_rate_hz = norm;
+    if (running && use_mic) {
+        int irq = disable_irq_save();
+        REG(ADC_CTRL) &= ~ADC_CTRL_RUN;
+        REG(ADC_CTRL) = (REG(ADC_CTRL) & ~ADC_CTRL_RATE_MASK) |
+                        adc_rate_bits(adc_rate_hz);
+        dc_l = dc_r = 0;
+        mon_sub = 0;
+        REG(ADC_CTRL) |= ADC_CTRL_RUN;
+        restore_irq(irq);
+    }
+}
+
+void yp3_capture_set_mic_monitor(bool on)
+{
+    mic_monitor_enabled = on;
+    if (!on) {
+        if (monitoring && use_mic) {
+            mixer_channel_stop(PCM_MIXER_CHAN_PLAYBACK);
+            monitoring = false;
+        }
+        yp3_audiohw_monitor_mute_speaker(false);
+    } else if (running && use_mic) {
+        yp3_audiohw_monitor_mute_speaker(true);
+        if (!monitoring)
+            monitor_start();
+    }
+}
+
+bool yp3_capture_get_mic_monitor(void)
+{
+    return mic_monitor_enabled;
+}
+
+#ifdef CONFIG_SAMPR_TYPES
+unsigned int pcm_sampr_to_hw_sampr(unsigned int samplerate, unsigned int type)
+{
+    if (type == SAMPR_TYPE_REC) {
+        yp3_capture_set_rate(samplerate ? samplerate : SAMPR_44);
+        return SAMPR_44;
+    }
+    return samplerate;
+}
+#endif
 
 /* Peak and mean absolute level of the newest captured period (dev use). */
 void yp3_capture_levels(int *peak_l, int *peak_r, int *avg_l, int *avg_r)
@@ -451,12 +581,20 @@ void audio_input_mux(int source, unsigned flags)
     if (running && use_mic != mic)
         yp3_capture_stop();             /* switch inputs */
     use_mic = mic;
-    if (fm)
+    if (fm) {
+        yp3_audiohw_monitor_mute_speaker(false);
         yp3_capture_start();
-    else if (mic)
-        yp3_capture_start_nomonitor();  /* no speaker -> mic feedback */
-    else
+    } else if (mic) {
+        if (mic_monitor_enabled) {
+            yp3_audiohw_monitor_mute_speaker(true);
+            yp3_capture_start();
+        } else {
+            yp3_audiohw_monitor_mute_speaker(false);
+            yp3_capture_start_nomonitor();
+        }
+    } else {
         yp3_capture_stop();
+    }
 }
 #endif
 
@@ -483,19 +621,26 @@ void pcm_rec_unlock(void)
 
 /* pcm_init_recording() resets the mixer first (Rockbox expects hardware
  * monitoring): restart the monitor before recording is flagged active.
- * Never for the mic, which would feed back through the speaker. */
+ * For mic, only allow monitoring when explicit headphone monitor is enabled
+ * (speaker PA stays forced off to prevent acoustic feedback). */
 void pcm_rec_dma_init(void)
 {
-    if (running && !use_mic)
+    if (running && (!use_mic || mic_monitor_enabled)) {
+        if (use_mic)
+            yp3_audiohw_monitor_mute_speaker(true);
         monitor_start();
+    }
 }
 
 void pcm_rec_dma_close(void)
 {
     pcm_rec_dma_stop();
-    if (running && !use_mic &&
-        mixer_channel_status(PCM_MIXER_CHAN_PLAYBACK) != CHANNEL_PLAYING)
+    if (running && (!use_mic || mic_monitor_enabled) &&
+        mixer_channel_status(PCM_MIXER_CHAN_PLAYBACK) != CHANNEL_PLAYING) {
+        if (use_mic)
+            yp3_audiohw_monitor_mute_speaker(true);
         monitor_start();
+    }
 }
 
 void pcm_rec_dma_start(void *addr, size_t size)

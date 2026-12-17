@@ -5758,11 +5758,11 @@
   </source>
   <dest>
     *: none
-    pitchscreen: "Velocidad"
+    pitchscreen: "Tono"
   </dest>
   <voice>
     *: none
-    pitchscreen: "Velocidad"
+    pitchscreen: "Tono"
   </voice>
 </phrase>
 <phrase>
@@ -10139,11 +10139,11 @@
   </source>
   <dest>
     *: none
-    pitchscreen: "Tasa"
+    pitchscreen: "Velocidad"
   </dest>
   <voice>
     *: none
-    pitchscreen: "Tasa"
+    pitchscreen: "Velocidad"
   </voice>
 </phrase>
 <phrase>

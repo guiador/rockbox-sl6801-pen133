@@ -15,6 +15,8 @@ unsigned yp3_audiohw_status(void);
 /* The DMA started or stopped: the speaker amplifier follows
  * (audiohw-yp3.c). */
 void yp3_audiohw_pcm_active(bool active);
+/* Force the speaker PA off while headphone mic monitoring is active. */
+void yp3_audiohw_monitor_mute_speaker(bool mute);
 /* The codec's audio PLL runs while any user needs it (audiohw-yp3.c);
  * thread context. The output is a user from boot. */
 enum { YP3_CODEC_OUTPUT = 1, YP3_CODEC_CAPTURE = 2 };

@@ -70,13 +70,13 @@ static void apply_volume(void)
  * mic). It is powered only while the DMA plays, with a
  * second's grace after a stop so track skips and key beeps do not switch it
  * each time. */
-static bool speaker_enabled, pcm_active;
+static bool speaker_enabled, pcm_active, monitor_mute_speaker;
 static struct timeout amp_off_tmo;
 
 static int amp_off_cb(struct timeout *tmo)
 {
     (void)tmo;
-    if (!pcm_active)
+    if (!pcm_active || monitor_mute_speaker)
         amp_set(false);
     return 0;
 }
@@ -88,10 +88,23 @@ void yp3_audiohw_pcm_active(bool active)
     pcm_active = active;
     if (active) {
         timeout_cancel(&amp_off_tmo);
-        if (speaker_enabled)
+        if (speaker_enabled && !monitor_mute_speaker)
             amp_set(true);
-    } else if (speaker_enabled) {
+    } else if (speaker_enabled && !monitor_mute_speaker) {
         timeout_register(&amp_off_tmo, amp_off_cb, HZ, 0);
+    }
+    restore_irq(irq);
+}
+
+void yp3_audiohw_monitor_mute_speaker(bool mute)
+{
+    int irq = disable_irq_save();
+    monitor_mute_speaker = mute;
+    if (mute) {
+        timeout_cancel(&amp_off_tmo);
+        amp_set(false);
+    } else {
+        amp_set(speaker_enabled && pcm_active);
     }
     restore_irq(irq);
 }
@@ -113,7 +126,7 @@ void audiohw_enable_speaker(bool on)
     speaker_enabled = on;
     if (!on)
         timeout_cancel(&amp_off_tmo);
-    amp_set(on && pcm_active);
+    amp_set(on && pcm_active && !monitor_mute_speaker);
     restore_irq(irq);
 }
 

@@ -112,7 +112,10 @@ static const char * const genny_voiceonly_es[] = {
     "pista dañada",             /* 0x8069 VOICE_BAD_TRACK */
     "moviendo pista",           /* 0x806a VOICE_MOVING_TRACK */
     "tiempo terminado",         /* 0x806b VOICE_PLAYTIME_DONE */
-    "reproductor",              /* 0x806c VOICE_PLAYER */
+    "modo absoluto",            /* 0x806c VOICE_PITCH_ABSOLUTE_MODE */
+    "modo de semitono",         /* 0x806d VOICE_PITCH_SEMITONE_MODE */
+    "estiramiento de tiempo",   /* 0x806e VOICE_PITCH_TIMESTRETCH_MODE */
+    "reproductor",              /* 0x806f VOICE_PLAYER */
     "ajedrez",                  /* 0x806d VOICE_GNUCHESS */
     "marcado",                  /* 0x806e VOICE_MARKED */
     "desmarcado",               /* 0x806f VOICE_UNMARKED */

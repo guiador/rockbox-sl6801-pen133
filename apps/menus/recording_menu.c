@@ -63,6 +63,9 @@
 #include "viewport.h"
 #include "exported_menus.h"
 #include "pathfuncs.h"
+#ifdef YP3_SL6801
+#include "capture-yp3.h"
+#endif
 
 static bool no_source_in_menu = false;
 static int recmenu_callback(int action,
@@ -250,6 +253,24 @@ static int recmonomode_func(void)
 }
 MENUITEM_FUNCTION(recmonomode, 0, ID2P(LANG_RECORDING_MONO_MODE),
                   recmonomode_func, NULL, Icon_Menu_setting);
+
+#ifdef YP3_SL6801
+static int rec_hp_monitor_func(void)
+{
+    static const struct opt_items names[2] = {
+        { STR(LANG_OFF) },
+        { STR(LANG_ON)  },
+    };
+    bool on = yp3_capture_get_mic_monitor();
+    bool ret = set_option("Monitor por auriculares", &on, RB_BOOL,
+                          names, 2, NULL);
+    if (!ret)
+        yp3_capture_set_mic_monitor(on);
+    return ret;
+}
+MENUITEM_FUNCTION(rec_hp_monitor_item, 0, "Monitor por auriculares",
+                  rec_hp_monitor_func, NULL, Icon_Menu_setting);
+#endif
 
 static int recformat_func(void)
 {
@@ -597,6 +618,9 @@ MAKE_MENU(recording_settings_menu, ID2P(LANG_RECORDING_SETTINGS),
             &recfrequency, &recsource, /* recsource not shown if no_source */
             &recchannels,
             &recmonomode,
+#ifdef YP3_SL6801
+            &rec_hp_monitor_item,
+#endif
             &filesplitoptionsmenu,
             &rec_prerecord_time,
             &clear_rec_directory_item,

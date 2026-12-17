@@ -8,6 +8,9 @@ void yp3_capture_stop(void);
 void yp3_capture_start_nomonitor(void);
 void yp3_capture_set_gain(unsigned left, unsigned right);
 void yp3_capture_set_mic_gain(unsigned gain);
+void yp3_capture_set_rate(unsigned hz);
+void yp3_capture_set_mic_monitor(bool on);
+bool yp3_capture_get_mic_monitor(void);
 void yp3_capture_levels(int *peak_l, int *peak_r, int *avg_l, int *avg_r);
 extern struct yp3_capture_stats {
     unsigned long periods, consumed, overruns, underruns;

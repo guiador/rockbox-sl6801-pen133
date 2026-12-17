@@ -126,7 +126,8 @@
 #define INPUT_SRC_CAPS (SRC_CAP_MIC)
 #define HAVE_RECORDING          /* Dual analog mic via ADC capture (capture-yp3.c) */
 #define HAVE_RECORDING_WITHOUT_MONITORING
-#define REC_SAMPR_CAPS SAMPR_CAP_44
+#define CONFIG_SAMPR_TYPES
+#define REC_SAMPR_CAPS (SAMPR_CAP_44 | SAMPR_CAP_22 | SAMPR_CAP_11)
 /* Pre-recording keeps encoded data in a ~60 KB buffer: ~3.7 s of MP3 at
  * 128 kbps, ~0.3 s of 44.1 kHz stereo WAV. Offering 30 s would promise
  * what the RAM cannot hold. */
@@ -232,9 +233,9 @@
 #define HAVE_NO_SOFTLOCK /* keymap has no key-lock action: hide its settings */
 /* Cuesheet scratch is 73 KiB; exclude this option from the initial build. */
 #define HAVE_MINIMAL_AUDIO_PROFILE
-/* No pitch or speed control: the time-stretch stage and its buffers are
- * left out of the low-memory profile */
-#define HAVE_NO_PITCHCONTROL
+/* Pitch / speed control enabled (pitch_screen.rock; timestretch allocates
+ * only when explicitly enabled). */
+/* #define HAVE_NO_PITCHCONTROL */
 /* Backdrop images are not loaded (skins and the backdrop setting): each is
  * a whole 40 KiB frame of heap, and cabbiev2's two left playback without
  * its buffer (OOM panic). Skins keep their colours, fonts and icons. */
