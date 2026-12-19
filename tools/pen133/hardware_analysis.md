@@ -6,7 +6,7 @@
 - **Internal SPI Flash:** Puya P25Q16H (`FLASH_ID = 0x14851485`), **2 MiB exact** (`2,097,152` bytes, wraparound verified at `0x200000`)
 - **Stock Firmware:** `pen133_2.0.65` (FreeRTOS + LVGL 8, SDK path `F:\pen133_yp3_mp\spark2\...`)
 - **Normal USB Mode:** `VID_301A` / `PID_2801` (`SMTLINK CARDREADER 1.00`, serial `20201111000001`)
-- **Bootloader USB Mode:** `VID_301A` / `PID_2800` (`SMTLINK DEVICE 2.00`)
+- **Bootloader USB Mode:** `VID_301A` / `PID_2800` (`SMTLINK DEVICE 2.00`; enter by holding `Vol+` while connecting USB to the PC)
 - **Required User Backup:** Dump your own `pen133_2.0.65_backup_2MB.bin` with [`dump_sl6801.ps1`](dump_sl6801.ps1) before flashing (verified across two identical passes; no proprietary dump is included in this repository).
 
 ### Flash Partition Map (2 MiB)

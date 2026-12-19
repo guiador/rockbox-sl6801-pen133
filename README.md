@@ -44,7 +44,7 @@ Full pinout, register, and stock-firmware disassembly details are documented in 
 ## 3. Safety & Backup Warning
 
 - **This repository does NOT include** any proprietary stock firmware dumps or private NVRAM data.
-- **Always dump a full 2 MiB backup from your own device first** before writing to flash, using [`tools/pen133/dump_sl6801.ps1`](tools/pen133/dump_sl6801.ps1) while the recorder is in ROM bootloader mode (`USB\VID_301A&PID_2800`).
+- **Always dump a full 2 MiB backup from your own device first** before writing to flash, using [`tools/pen133/dump_sl6801.ps1`](tools/pen133/dump_sl6801.ps1) while the recorder is in ROM bootloader mode (`USB\VID_301A&PID_2800` — hold **`Vol+`** while connecting the USB cable to the PC).
 - The provided flashing scripts (`flash_sl6801.ps1` and `restore_stock_sl6801.ps1`) perform sector-by-sector CRC32 verification and **always keep** the bootloader (`[0x000000..0x00E000)`) and NVRAM (`[0x1FC000..0x200000)`) untouched.
 
 ---
@@ -62,7 +62,7 @@ mkdir -p build && cd build
 ../rockbox/tools/configure --target=yp3 --ram=1 --type=N --no-ccache --compiler-prefix=arm-none-eabi-
 
 # Note: on Windows MSYS2, strip CR from asmdefs output if building plugins with NODEPS=1
-make NODEPS=1 -j4 rockbox.elf lib/rbcodec/codecs/xip/codecs.flash codecs apps/plugins/text_viewer/text_viewer.rock
+make NODEPS=1 -j4 rockbox.elf lib/rbcodec/codecs/xip/codecs.flash codecs apps/plugins/text_viewer/text_viewer.rock apps/plugins/pitch_screen.rock
 ```
 
 ### Package 2 MiB Flash Image (Python)
@@ -74,9 +74,9 @@ Then overlay `build/lib/rbcodec/codecs/xip/codecs.flash` at file offset `0x0E000
 
 ### Copy Card Assets (`D:\.rockbox\`) & Flash
 1. Copy built codecs (`build/lib/rbcodec/codecs/*.codec`) to `D:\.rockbox\codecs\`.
-2. Copy `build/apps/plugins/text_viewer/text_viewer.rock` to `D:\.rockbox\rocks\viewers\text_viewer.rock`.
-3. Copy [`tools/pen133/viewers.config`](tools/pen133/viewers.config) to `D:\.rockbox\viewers.config`.
-4. Put the recorder in ROM bootloader mode (`VID_301A&PID_2800`) and flash safely:
+2. Copy `build/apps/plugins/text_viewer/text_viewer.rock` and `build/apps/plugins/pitch_screen.rock` to `D:\.rockbox\rocks\viewers\`.
+3. Copy [`tools/pen133/viewers.config`](tools/pen133/viewers.config) to `D:\.rockbox\viewers.config` and [`tools/pen133/eqs/*.cfg`](tools/pen133/eqs/) to `D:\.rockbox\eqs\`.
+4. Put the recorder in ROM bootloader mode (`VID_301A&PID_2800`) by **holding `Vol+` while connecting USB to the PC**, and flash safely:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/pen133/flash_sl6801.ps1 `
      -ImagePath out/pen133_rockbox_genny_2MB.bin `
