@@ -36,6 +36,9 @@
 #include "talk.h"
 #include "option_select.h"
 #include "misc.h"
+#ifdef HAVE_PITCHCONTROL
+#include "pitchscreen.h"
+#endif
 
 static const char* vol_limit_format(char* buffer, size_t buffer_size, int value,
                       const char* unit)
@@ -174,6 +177,13 @@ static int timestretch_callback(int action,
 }
     MENUITEM_SETTING(timestretch_enabled,
                      &global_settings.timestretch_enabled, timestretch_callback);
+    MENUITEM_FUNCTION(sound_pitch_screen_item, 0, "Ajustar velocidad y tono",
+                      gui_syncpitchscreen_run, NULL, Icon_Audio);
+    MENUITEM_FUNCTION(sound_pitch_reset_item, 0, "Restablecer velocidad y tono",
+                      reset_pitch, NULL, Icon_Menu_setting);
+    MAKE_MENU(pitch_settings_menu, "Velocidad y tono", NULL, Icon_Audio,
+              &sound_pitch_screen_item, &timestretch_enabled,
+              &sound_pitch_reset_item);
 #endif
 
     MENUITEM_SETTING(dithering_enabled,
@@ -262,14 +272,15 @@ MAKE_MENU(sound_settings, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_Audio,
 #ifdef AUDIOHW_HAVE_POWER_MODE
           ,&power_mode
 #endif
-          ,&crossfeed_menu, &equalizer_menu, &dithering_enabled
+          ,&crossfeed_menu, &equalizer_menu
+#ifdef HAVE_PITCHCONTROL
+          ,&pitch_settings_menu
+#endif
+          ,&dithering_enabled
 #ifdef HAVE_NO_SURROUND
           ,&pbe_menu, &afr_enabled /* no surround: dsp_surround_enable() */
 #else
           ,&surround_menu, &pbe_menu, &afr_enabled
-#endif
-#ifdef HAVE_PITCHCONTROL
-          ,&timestretch_enabled
 #endif
           ,&compressor_menu
 #ifdef HAVE_SPEAKER

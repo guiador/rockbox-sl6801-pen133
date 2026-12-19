@@ -19,6 +19,7 @@
 #else
 #include "config.h"
 #include "system.h"
+#include "kernel.h"
 #include <string.h>
 #include "string-extra.h"
 #define GENNY_IRAM_CODE __attribute__((section(".icode.genny"), noinline, optimize("O2")))
@@ -2417,6 +2418,9 @@ int genny_tts_render_frame(int16_t *out, int count)
                 g.mode = 0;
                 break;
             }
+#ifndef GENNY_STANDALONE_TEST
+            yield();
+#endif
         }
         int32_t t0 = g.cur_us;
         int32_t t1 = t0 + 5805; /* 64 samples @ 11025 Hz = 5804.99 us */
@@ -2444,6 +2448,9 @@ int genny_tts_render_frame(int16_t *out, int count)
         genny_render_block_samples(g.f0_sm_q8, av0, av1, ah0, ah1, af0, af1,
                                    avb0, avb1, fnz, b1add, g.fm_sm, blk_pcm);
         g.cur_us = t1;
+#ifndef GENNY_STANDALONE_TEST
+        yield();
+#endif
 
         int need = count - written;
         int take = (need < GENNY_BLK) ? need : GENNY_BLK;

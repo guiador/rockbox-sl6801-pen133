@@ -10,7 +10,6 @@
 AUDIOHW_SETTING(VOLUME, "dB", 1, 20, -800, -80, -240);
 AUDIOHW_SETTING(LEFT_GAIN,  "dB", 1, 1, 0, 31, 22, (val - 22) * 18)
 AUDIOHW_SETTING(RIGHT_GAIN, "dB", 1, 1, 0, 31, 22, (val - 22) * 18)
-/* Mic path 2 gain code 0..127 (default 54; AMIC1 tracks 1:3, ~15 dB headroom
- * vs raw un-AGC'd 84). */
-AUDIOHW_SETTING(MIC_GAIN,   "",   0, 1, 0, 127, 54)
+/* Mic path 2 gain code 0..127 (default 68; AMIC1 tracks ~1:3 = 23). */
+AUDIOHW_SETTING(MIC_GAIN,   "",   0, 1, 0, 127, 68)
 #endif

@@ -10470,10 +10470,10 @@
     *: "Timestretch"
   </source>
   <dest>
-    *: "Ajuste de tiempo"
+    *: "Velocidad sin cambiar tono"
   </dest>
   <voice>
-    *: "Ajuste de tiempo"
+    *: "Velocidad sin cambiar tono"
   </voice>
 </phrase>
 <phrase>

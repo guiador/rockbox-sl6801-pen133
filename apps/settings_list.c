@@ -443,7 +443,7 @@ static const char graphic_numeric[] = "graphic,numeric";
 #  define DEFAULT_REC_LEFT_GAIN 0
 #  define DEFAULT_REC_RIGHT_GAIN 0
 # elif defined(HAVE_YP3_CODEC)  /* driver codes, as yp3_codec.h defaults */
-#  define DEFAULT_REC_MIC_GAIN 54
+#  define DEFAULT_REC_MIC_GAIN 68
 #  define DEFAULT_REC_LEFT_GAIN 22
 #  define DEFAULT_REC_RIGHT_GAIN 22
 # endif

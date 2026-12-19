@@ -70,8 +70,13 @@
 #endif
 
 /* Minimum priority needs to be a bit elevated since voice has fairly low
-   latency */
+   latency. Under Genny-ES (real-time synthesis alongside Bluetooth A2DP), keep
+   voice just below codec_thread so music decoding never starves. */
+#ifdef HAVE_GENNY_TTS
+#define PRIORITY_VOICE (PRIORITY_PLAYBACK+1)
+#else
 #define PRIORITY_VOICE (PRIORITY_PLAYBACK-4)
+#endif
 
 /* A speex frame generally consists of 20ms of audio
  * (http://www.speex.org/docs/manual/speex-manual/node10.html)
@@ -115,6 +120,31 @@ static struct event_queue voice_queue SHAREDBSS_ATTR;
 static struct queue_sender_list voice_queue_sender_list SHAREDBSS_ATTR;
 static int quiet_counter SHAREDBSS_ATTR;
 static bool voice_playing = false;
+#ifdef HAVE_GENNY_TTS
+static int16_t genny_prev_s;
+
+static void ICODE_ATTR __attribute__((noinline))
+genny_upsample_4x_stereo(const int16_t *in, int count, int16_t *out)
+{
+    int32_t prev = genny_prev_s;
+    for (int i = 0; i < count; i++)
+    {
+        int32_t cur = in[i];
+        int32_t d = cur - prev;
+        int16_t s0 = (int16_t)(prev + (d >> 2));
+        int16_t s1 = (int16_t)(prev + (d >> 1));
+        int16_t s2 = (int16_t)(prev + ((d * 3) >> 2));
+        int16_t s3 = (int16_t)cur;
+        out[0] = s0; out[1] = s0;
+        out[2] = s1; out[3] = s1;
+        out[4] = s2; out[5] = s2;
+        out[6] = s3; out[7] = s3;
+        out += 8;
+        prev = cur;
+    }
+    genny_prev_s = (int16_t)prev;
+}
+#endif
 
 #define VOICE_PCM_FRAME_COUNT   ((PLAY_SAMPR_MAX*VOICE_FRAME_COUNT + \
                                   VOICE_SAMPLE_RATE) / VOICE_SAMPLE_RATE)
@@ -461,8 +491,10 @@ static enum voice_state voice_message(struct voice_thread_data *td)
         }
         quiet_counter = QUIET_COUNT;
         td->tts_get_next = req.get_next;
+        genny_prev_s = 0;
         genny_tts_start_text(req.text);
         queue_reply(&voice_queue, 1);
+        yield();
         return VOICE_STATE_DECODE;
     }
     case Q_VOICE_PLAY_TONE:
@@ -482,6 +514,7 @@ static enum voice_state voice_message(struct voice_thread_data *td)
         }
         quiet_counter = QUIET_COUNT;
         td->tts_get_next = NULL;
+        genny_prev_s = 0;
         genny_tts_start_tone(req.f1, req.dur_ms, req.f2);
         queue_reply(&voice_queue, 1);
         return VOICE_STATE_DECODE;
@@ -554,6 +587,7 @@ static enum voice_state voice_message(struct voice_thread_data *td)
         LOGFQUEUE("voice < Q_VOICE_STOP");
 #ifdef HAVE_GENNY_TTS
         genny_tts_stop();
+        genny_prev_s = 0;
         td->tts_get_next = NULL;
 #endif
         cancel_cpu_boost();
@@ -580,6 +614,7 @@ static enum voice_state voice_decode(struct voice_thread_data *td)
         if (next && *next)
         {
             genny_tts_start_text(next);
+            yield();
             return VOICE_STATE_DECODE;
         }
         if (voice_unplayed_frames() > 0)
@@ -671,6 +706,22 @@ static enum voice_state voice_buffer_insert(struct voice_thread_data *td)
 
     if ((dst.p16out = voice_buf_get()) != NULL)
     {
+#ifdef HAVE_GENNY_TTS
+        if (mixer_get_frequency() == 44100)
+        {
+            int count = td->src.remcount;
+            if (count > VOICE_FRAME_COUNT)
+                count = VOICE_FRAME_COUNT;
+            genny_upsample_4x_stereo((const int16_t *)td->src.pin[0], count,
+                                     dst.p16out);
+            td->src.remcount -= count;
+            voice_buf_commit(count * 4);
+            if (voice_unplayed_frames() >= 2)
+                voice_start_playback();
+            return td->src.remcount > 0 ?
+                VOICE_STATE_BUFFER_INSERT : VOICE_STATE_DECODE;
+        }
+#endif
         dst.remcount = 0;
         dst.bufcount = VOICE_PCM_FRAME_COUNT;
 
@@ -691,7 +742,11 @@ static enum voice_state voice_buffer_insert(struct voice_thread_data *td)
             VOICE_STATE_BUFFER_INSERT : VOICE_STATE_DECODE;
     }
 
+#ifdef HAVE_GENNY_TTS
+    sleep(1);
+#else
     sleep(0);
+#endif
     return VOICE_STATE_BUFFER_INSERT;
 }
 

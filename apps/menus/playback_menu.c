@@ -38,6 +38,9 @@
 #ifdef HAVE_PLAY_FREQ
 #include "talk.h"
 #endif
+#ifdef HAVE_PITCHCONTROL
+#include "pitchscreen.h"
+#endif
 
 #if defined(HAVE_CROSSFADE)
 static int setcrossfadeonexit_callback(int action,
@@ -183,9 +186,18 @@ MENUITEM_SETTING(album_art, &global_settings.album_art, NULL);
 
 MENUITEM_SETTING(playback_log, &global_settings.playback_log, NULL);
 
+#ifdef HAVE_PITCHCONTROL
+MENUITEM_FUNCTION(playback_pitch_screen_item, 0, "Velocidad y tono",
+                  gui_syncpitchscreen_run, NULL, Icon_Audio);
+#endif
+
 MAKE_MENU(playback_settings,ID2P(LANG_PLAYBACK),0,
           Icon_Playback_menu,
-          &shuffle_item, &repeat_mode, &play_selected,
+          &shuffle_item, &repeat_mode,
+#ifdef HAVE_PITCHCONTROL
+          &playback_pitch_screen_item,
+#endif
+          &play_selected,
           &ff_rewind_settings_menu,
 #ifdef HAVE_DISK_STORAGE
           &buffer_margin,

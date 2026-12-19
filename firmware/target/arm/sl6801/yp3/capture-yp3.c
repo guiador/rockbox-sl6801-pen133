@@ -200,31 +200,35 @@ static void record_period(const uint8_t *src, size_t size)
 }
 #endif
 
-/* Integer 1st-order DC-blocking high-pass filter (~13.7 Hz @ 44.1 kHz):
- * removes AMIC1/AMIC2 DC offset before encoding or monitoring. */
+static inline int16_t soft_limit(int32_t x)
+{
+    if (x > 24576) {
+        x = 24576 + ((x - 24576) >> 2);
+        if (x > 32700)
+            x = 32700;
+    } else if (x < -24576) {
+        x = -24576 - ((-24576 - x) >> 2);
+        if (x < -32700)
+            x = -32700;
+    }
+    return (int16_t)x;
+}
+
+/* Integer 1st-order DC-blocking high-pass filter (~27.4 Hz @ 44.1 kHz)
+ * plus transparent soft-knee limiter above -2.5 dBFS. */
 static void dc_block_period(int16_t *s, unsigned frames)
 {
     int32_t dl = dc_l, dr = dc_r;
     for (unsigned i = 0; i < frames * 2; i += 2) {
         int32_t l = s[i];
-        int32_t avg_l = dl >> 9;
+        int32_t avg_l = dl >> 8;
         dl += l - avg_l;
-        int32_t ol = l - avg_l;
-        if (ol > 32767)
-            ol = 32767;
-        else if (ol < -32768)
-            ol = -32768;
-        s[i] = (int16_t)ol;
+        s[i] = soft_limit(l - avg_l);
 
         int32_t r = s[i + 1];
-        int32_t avg_r = dr >> 9;
+        int32_t avg_r = dr >> 8;
         dr += r - avg_r;
-        int32_t or_ = r - avg_r;
-        if (or_ > 32767)
-            or_ = 32767;
-        else if (or_ < -32768)
-            or_ = -32768;
-        s[i + 1] = (int16_t)or_;
+        s[i + 1] = soft_limit(r - avg_r);
     }
     dc_l = dl;
     dc_r = dr;
@@ -355,12 +359,12 @@ static void monitor_start(void)
                             sizeof silence);
 }
 
-/* Mic gain code 0..127 (default 54, AMIC2; AMIC1 tracks 1:3, default 18). */
-static unsigned mic_gain = 54;
+/* Mic gain code 0..127 (default 68, AMIC2; AMIC1 tracks ~1:3, default 23). */
+static unsigned mic_gain = 68;
 
 static void apply_mic_gain(void)
 {
-    unsigned amic1 = MIN(mic_gain / 3u, AMIC1_GAIN_MAX);
+    unsigned amic1 = MIN((mic_gain + 1u) / 3u, AMIC1_GAIN_MAX);
     REG(CODEC_ANALOG) = (REG(CODEC_ANALOG) & ~CODEC_AMIC1_GAIN_MASK) |
                         (amic1 << CODEC_AMIC1_GAIN_SHIFT);
     REG(CODEC_MIC2) = (REG(CODEC_MIC2) & ~CODEC_MIC2_GAIN_MASK) |
